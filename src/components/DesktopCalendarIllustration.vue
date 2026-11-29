@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { VNodeRef } from 'vue';
 import house from '../assets/calendar/desktop/house.svg';
 import foreground from '../assets/calendar/desktop/house-foreground.svg';
 import normal from '../assets/calendar/desktop/window.svg';
@@ -7,7 +8,7 @@ import tall from '../assets/calendar/desktop/window-tall.svg';
 import tallRequired from '../assets/calendar/desktop/window-tall-required.svg';
 import bow from '../assets/calendar/40962ceb-81dc-4a6b-877f-8504f8ce54f6.webp';
 import { calendarDesktopWindowBounds, isMandatoryCalendarDay } from '../utils/calendar';
-defineProps<{ availableDays: number[] }>();
+defineProps<{ availableDays: number[]; houseRef: VNodeRef }>();
 // Match each mask to the exact glass contour in its source SVG, including the
 // different arch and sill geometry of mandatory and ground-floor windows.
 const windowArt = [
@@ -24,7 +25,7 @@ const windows = Array.from({ length: 24 }, (_, i) => {
 
 <template>
   <div class="calendar-illustration calendar-desktop-illustration" aria-hidden="true">
-    <img class="desktop-house" :src="house" alt="" width="524" height="627" />
+    <img :ref="houseRef" class="desktop-house" :src="house" alt="" width="524" height="627" fetchpriority="high" />
     <div v-for="{ day, art } in windows" :key="day" class="desktop-window" :data-name="`window-${day}`" :data-mandatory="isMandatoryCalendarDay(day)" :class="{ 'is-locked': !availableDays.includes(day) }" :style="calendarDesktopWindowBounds(day)">
       <img :src="art.image" :data-name="isMandatoryCalendarDay(day) ? 'window-ornament' : undefined" alt="" />
       <p>{{ day }}</p>

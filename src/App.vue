@@ -24,7 +24,7 @@ function retry() { window.location.reload(); }
 
 <template>
   <ScreenLoader v-if="navigationPending || screenPending || navigationError || screenError"
-    :label="task ? 'Загружаем задание...' : 'Открываем календарь...'"
+    :label="splash ? 'Загружаем заставку…' : task ? 'Загружаем задание...' : 'Открываем календарь...'"
     :data-splash="splash ? '' : undefined"
     :theme="theme" :background="screenBackground" :background-layer="screenBackgroundLayer" :error="navigationError || screenError" @retry="retry" />
   <RouterView v-slot="{ Component, route }">

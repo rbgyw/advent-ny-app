@@ -115,7 +115,7 @@ const emit = defineEmits<{ back: []; retry: [] }>();
 .december-field { display: grid; gap: 8px; color: var(--dec-ink); font-weight: 700; }
 .december-field input, .december-field textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 13px 14px; border: 1px solid var(--dec-border); border-radius: 13px; background: var(--dec-paper); color: var(--dec-ink); font: 400 16px/21px 'Advent Inter', sans-serif; }
 .december-field [aria-invalid="true"] { border-color: var(--dec-red); }
-.december-page :focus-visible { outline: 2px solid var(--dec-ink); outline-offset: 2px; }
+.december-page :where(a[href], button, input, select, textarea, summary, [tabindex='0']):focus-visible { outline: 2px solid var(--dec-ink); outline-offset: 2px; }
 .december-dialog { box-sizing: border-box; width: min(355px, calc(100% - 24px)); max-height: calc(100% - 28px); padding: 24px; border: 1px solid var(--dec-border); border-radius: 20px; background: #fff5e3; color: var(--dec-ink); }
 .december-dialog:not([open]) { display: none; }
 .december-dialog::backdrop { background: rgb(66 35 19 / 55%); }

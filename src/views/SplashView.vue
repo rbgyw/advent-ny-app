@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import PageLayout from '../components/ui/PageLayout.vue';
 import DesignCanvas from '../components/ui/DesignCanvas.vue';
+import { useScreenReadiness } from '../composables/useScreenReadiness';
+import { imageReady, OPTIONAL_RESOURCE_TIMEOUT } from '../utils/screen-resources';
 import frame from '../assets/splash/imgArchitecturalFrame.svg';
 import snow from '../assets/splash/imgSnow.svg';
 import snowfallWide from '../assets/splash/snowfall-wide.svg';
@@ -66,32 +69,73 @@ const mobileLamps = [
   { src: leftSnow, x: 31.52, y: 49.56 },
   { src: rightSnow, x: 337.21, y: 49.26 },
 ];
+
+const scene = ref<HTMLElement>();
+const artworkPending = ref(true);
+const titleFallback = ref(false);
+const wideArtwork = window.matchMedia('(min-width: 640px)');
+const { track } = useScreenReadiness();
+let artworkLoad: AbortController | undefined;
+
+function loadArtwork() {
+  const groups = [...(scene.value?.querySelectorAll<HTMLElement>('[data-splash-art]') ?? [])]
+    .filter(group => group.getClientRects().length > 0);
+  const request = new AbortController();
+  artworkLoad?.abort();
+  artworkLoad = request;
+  artworkPending.value = true;
+  const timeout = setTimeout(() => request.abort(), OPTIONAL_RESOURCE_TIMEOUT);
+
+  const work = Promise.all(groups.map(async group => {
+    const images = [...group.querySelectorAll('img')];
+    const results = await Promise.allSettled(images.map(image => imageReady(image, request.signal)));
+    return { group, failed: results.some(result => result.status === 'rejected') };
+  })).then(results => {
+    if (artworkLoad !== request) return;
+    for (const { group, failed } of results) group.toggleAttribute('data-splash-art-failed', failed);
+    titleFallback.value = results.some(({ group, failed }) => failed && group.matches('.splash-title-art, .splash-title-wide'));
+    artworkPending.value = false;
+  }).finally(() => clearTimeout(timeout));
+  void track(work);
+}
+
+onMounted(() => {
+  loadArtwork();
+  wideArtwork.addEventListener('change', loadArtwork);
+});
+onBeforeUnmount(() => {
+  wideArtwork.removeEventListener('change', loadArtwork);
+  const request = artworkLoad;
+  artworkLoad = undefined;
+  request?.abort();
+});
 </script>
 
 <template>
   <PageLayout background-variant="night" class="splash-page">
-    <section class="splash-scene" aria-labelledby="splash-title">
-      <DesignCanvas class="splash-arch" :width="356.5" :height="818.25" aria-hidden="true"><img :src="frame" alt="" /></DesignCanvas>
-      <DesignCanvas class="splash-mobile-header" :width="393" :height="208" aria-hidden="true">
+    <section ref="scene" class="splash-scene" :class="{ 'splash-artwork-pending': artworkPending }" aria-labelledby="splash-title">
+      <DesignCanvas class="splash-arch" data-splash-art :width="356.5" :height="818.25" aria-hidden="true"><img :src="frame" alt="" /></DesignCanvas>
+      <DesignCanvas class="splash-mobile-header" data-splash-art :width="393" :height="208" aria-hidden="true">
         <img v-for="(item, index) in header" :key="index" :src="item.src" alt="" :style="{ left: `${item.x}px`, top: `${item.y}px` }" />
       </DesignCanvas>
-      <div class="splash-wide-header" aria-hidden="true">
+      <div class="splash-wide-header" data-splash-art aria-hidden="true">
         <DesignCanvas class="splash-wide-brand" :width="112" :height="15"><img :src="brand" alt="" /></DesignCanvas>
         <DesignCanvas class="splash-wide-garlands" :width="1440" :height="97"><img :src="wideGarlands" alt="" /></DesignCanvas>
       </div>
       <div class="splash-copy">
         <h1 id="splash-title" aria-label="Новогодний адвент-календарь">
-          <DesignCanvas class="splash-title-art" :width="270" :height="151" aria-hidden="true"><img :src="title" alt="" /></DesignCanvas>
-          <DesignCanvas class="splash-title-wide" :width="570" :height="175" aria-hidden="true">
+          <DesignCanvas class="splash-title-art" data-splash-art :width="270" :height="151" aria-hidden="true"><img :src="title" alt="" /></DesignCanvas>
+          <DesignCanvas class="splash-title-wide" data-splash-art :width="570" :height="175" aria-hidden="true">
             <img :src="headingFirst" alt="" style="left:90px;top:0" />
             <img :src="headingAdvent" alt="" style="left:0;top:87.96px" />
             <img :src="headingHyphen" alt="" style="left:226.94px;top:123.02px" />
             <img :src="headingCalendar" alt="" style="left:252px;top:107.95px" />
           </DesignCanvas>
+          <span v-if="titleFallback" class="splash-title-fallback" aria-hidden="true">Новогодний адвент-календарь</span>
         </h1>
         <p class="splash-description">Открывайте новые окошки каждый день,<br class="splash-mobile-break" /> выполняйте задания<br class="splash-desktop-break" /> и&nbsp;встречайте<br class="splash-mobile-break" /> Новый год вместе с&nbsp;ГЕРОФАРМ!</p>
         <RouterLink class="splash-start" to="/rules">
-          <DesignCanvas class="splash-button-art" :width="305" :height="56" aria-hidden="true">
+          <DesignCanvas class="splash-button-art" data-splash-art :width="305" :height="56" aria-hidden="true">
             <img :src="buttonBase" alt="" />
             <img :src="buttonBorder" class="splash-button-border" alt="" />
             <img :src="buttonStars" class="splash-button-stars" alt="" />
@@ -113,20 +157,20 @@ const mobileLamps = [
         <img class="splash-city-distant" :src="distantCity" alt="" />
       </div>
       <div class="splash-scenery" aria-hidden="true">
-        <DesignCanvas class="splash-mobile-scenery" :width="393" :height="284">
+        <DesignCanvas class="splash-mobile-scenery" data-splash-art :width="393" :height="284">
           <img v-for="item in mobileCity" :key="item.src" :src="item.src" alt="" :style="{ left: `${item.x}px`, top: `${item.y}px` }" />
         </DesignCanvas>
-        <DesignCanvas class="splash-wide-city" :width="1341" :height="488"><img :src="wideCity" alt="" /></DesignCanvas>
+        <DesignCanvas class="splash-wide-city" data-splash-art :width="1341" :height="488"><img :src="wideCity" alt="" /></DesignCanvas>
         <picture class="splash-ground">
           <source media="(min-width: 640px)" :srcset="wideSnow" />
           <img :src="mobileSnow" alt="" />
         </picture>
-        <DesignCanvas class="splash-mobile-lamps" :width="393" :height="284">
+        <DesignCanvas class="splash-mobile-lamps" data-splash-art :width="393" :height="284">
           <img v-for="(item, index) in mobileLamps" :key="index" :src="item.src" alt="" :style="{ left: `${item.x}px`, top: `${item.y}px` }" />
           <img class="splash-bow splash-bow-left" :src="bow" alt="" />
           <img class="splash-bow splash-bow-right" :src="bow" alt="" />
         </DesignCanvas>
-        <DesignCanvas v-for="side in ['left', 'right']" :key="side" class="splash-wide-lamp" :class="`splash-wide-lamp-${side}`" :width="56" :height="233">
+        <DesignCanvas v-for="side in ['left', 'right']" :key="side" class="splash-wide-lamp" data-splash-art :class="`splash-wide-lamp-${side}`" :width="56" :height="233">
           <img :src="lampWide" alt="" />
           <img class="splash-wide-bow" :src="bow" alt="" />
         </DesignCanvas>
@@ -145,7 +189,10 @@ const mobileLamps = [
 .splash-page :deep(.design-canvas-art > img) { position: absolute; display: block; max-width: none; }
 .splash-wide-header, .splash-title-wide, .splash-wide-city, .splash-wide-lamp, .splash-atmosphere { display: none; }
 .splash-copy { position: relative; padding-top: clamp(192px, 59.03vw, 232px); }
-.splash-copy h1 { margin: 0; line-height: 0; }
+.splash-copy h1 { position: relative; margin: 0; line-height: 0; }
+.splash-artwork-pending :is(.splash-copy:not(:focus-within), [data-splash-art]), [data-splash-art-failed] { visibility: hidden; }
+.splash-artwork-pending .splash-copy:focus-within { opacity: 0; pointer-events: none; }
+.splash-title-fallback { position: absolute; inset: 0; display: grid; place-content: center; padding-inline: 20px; font: 500 clamp(30px, 5vw, 64px)/1.05 var(--font-display); text-wrap: balance; }
 .splash-title-art { width: min(270px, 72vw); margin-inline: auto; }
 .splash-description { max-width: 520px; margin: 15px auto 0; padding-inline: 16px; font-size: clamp(14px, 1.5vw, 18px); line-height: 1.571429; text-wrap: pretty; }
 .splash-desktop-break { display: none; }
@@ -155,6 +202,7 @@ const mobileLamps = [
 .splash-button-stars { left: 24.98px; top: 23.425px; }
 .splash-button-dots { left: 39.2px; top: 27.2px; }
 .splash-start span { position: relative; }
+.splash-start:has(.splash-button-art[data-splash-art-failed]) { background: linear-gradient(90deg, #efc087, #fff0d2, #efc087); }
 .splash-start:focus-visible { outline: 3px solid var(--color-cream); outline-offset: 5px; }
 .splash-start:hover { filter: brightness(1.06); }
 .splash-start:active { filter: brightness(.96); }

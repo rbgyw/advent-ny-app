@@ -55,8 +55,8 @@ async function check() {
   try {
     await nextTick();
     if (attempt !== version || pending || !isCurrent() || !root.value) return;
-    // Only tracked data and component imports gate visibility. Images, fonts
-    // and animation frames (paused in background tabs) never gate readiness.
+    // Only work explicitly tracked by the view gates visibility. Resource
+    // diagnostics run independently of that transition.
     background();
     ready.value = true;
     try { stopResources = observeScreenResources(root.value); }
@@ -140,9 +140,6 @@ onBeforeUnmount(() => { disposed = true; stopResources?.(); clearTimeout(timeout
 
 <style>
 .screen-content { width: 100%; min-height: 100svh; }
-/* main receives reading focus after navigation, but is never a tab stop.
-   Interactive controls keep their own visible keyboard focus indicators. */
-.screen-content > main[tabindex="-1"]:focus { outline: none; }
 .screen-content-pending { height: 100svh; overflow: clip; visibility: hidden; pointer-events: none; }
 /* Explicit visibility on a child must not expose it before the whole screen. */
 .screen-content-pending * { visibility: hidden !important; }

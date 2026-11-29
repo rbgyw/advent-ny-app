@@ -37,6 +37,93 @@ test('calendar waits for data but reveals controls before a slow decorative laye
   await expect.poll(() => page.locator('.calendar-page img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
 });
 
+const desktopHouse = /\/assets\/house-[\w-]{8}\.svg$/;
+for (const { width, asset } of [
+  { width: 393, asset: '**/0b1c1bca-21d4-457e-923b-451b4ee96792-*.svg' },
+  { width: 1440, asset: desktopHouse },
+]) {
+  test(`calendar reveals the house and its windows together at ${width}px`, async ({ page }) => {
+    await mockBackend(page, { completed: true });
+    await page.setViewportSize({ width, height: 900 });
+    const house = barrier(), requested = barrier();
+    await page.route(asset, async route => { requested.release(); await house.wait; await route.continue(); });
+    await page.goto('/calendar', { waitUntil: 'domcontentloaded' });
+    await requested.wait;
+    const canvas = page.locator('.calendar-canvas');
+    const number = canvas.locator('[data-name="window-1"] > p');
+    await expect(page.locator('.calendar-daily')).toBeVisible();
+    await expect(canvas).toHaveAttribute('data-house', 'loading');
+    await expect(number).toBeHidden();
+    await expect(canvas.locator('.calendar-window').first()).toBeHidden();
+    await expect(canvas.locator('.calendar-completed').first()).toBeHidden();
+    house.release();
+    await expect(canvas).toHaveAttribute('data-house', 'ready');
+    await expect(number).toBeVisible();
+    await expect(canvas.locator('.calendar-window').first()).toBeVisible();
+    await expect(canvas.locator('.calendar-completed').first()).toBeVisible();
+  });
+}
+
+test('windows remain usable when the calendar house is unavailable', async ({ page }) => {
+  await mockBackend(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route(desktopHouse, route => route.fulfill({ status: 404 }));
+  await page.goto('/calendar');
+  const canvas = page.locator('.calendar-canvas');
+  await expect(canvas).toHaveAttribute('data-house', 'fallback');
+  await expect(canvas.locator('.calendar-illustration')).toBeHidden();
+  const firstWindow = canvas.locator('.calendar-window').first();
+  await expect(firstWindow).toHaveText('1');
+  await firstWindow.click();
+  await expect(page).toHaveURL('/task/1');
+});
+
+test('a stalled calendar house falls back to numbered buttons and can still recover', async ({ page }) => {
+  await mockBackend(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const house = barrier();
+  await page.route(desktopHouse, async route => { await house.wait; await route.continue(); });
+  await page.goto('/calendar', { waitUntil: 'domcontentloaded' });
+  const canvas = page.locator('.calendar-canvas');
+  await expect(canvas).toHaveAttribute('data-house', 'fallback', { timeout: 9_000 });
+  await expect(canvas.locator('.calendar-window').first()).toBeEnabled();
+  house.release();
+  await expect(canvas).toHaveAttribute('data-house', 'ready');
+  await expect(canvas.locator('[data-name="window-1"] > p')).toBeVisible();
+});
+
+test('the logo opens the splash only after its title artwork is ready', async ({ page }) => {
+  await mockBackend(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const title = barrier(), requested = barrier();
+  await page.route('**/heading-first-*.svg', async route => { requested.release(); await title.wait; await route.continue(); });
+  await page.goto('/calendar');
+  await page.locator('.calendar-brand-link').click();
+  await requested.wait;
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.screen-loader')).toBeVisible();
+  await expect(page.locator('.screen-loader [role=status]')).toHaveText('Загружаем заставку…');
+  await expect(page.locator('.splash-title-wide')).toBeHidden();
+  await expect(page.locator('.splash-start')).toBeHidden();
+  title.release();
+  await expect(page.locator('.screen-loader')).toHaveCount(0);
+  await expect(page.locator('.splash-title-wide')).toBeVisible();
+  await expect(page.locator('.splash-title-wide img')).toHaveCount(4);
+  await expect(page.getByRole('link', { name: 'Начать' })).toBeVisible();
+});
+
+test('the splash uses its text title when a title image is unavailable', async ({ page }) => {
+  await mockBackend(page, { authenticated: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/heading-first-*.svg', route => route.fulfill({ status: 404 }));
+  await page.goto('/');
+  await expect(page.locator('.splash-title-wide')).toBeHidden();
+  await expect(page.locator('.splash-title-fallback')).toHaveText('Новогодний адвент-календарь');
+  await expect(page.locator('.splash-title-fallback')).toBeVisible();
+  await page.getByRole('link', { name: 'Начать' }).click();
+  await expect(page).toHaveURL('/rules');
+});
+
 test('task reveals text with a fallback font while its custom font is pending', async ({ page }) => {
   await mockBackend(page);
   const font = barrier(), requested = barrier();

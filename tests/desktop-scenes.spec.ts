@@ -14,7 +14,10 @@ for (const route of ['/', '/calendar']) {
     await page.goto(route);
     await expect(page.locator('.screen-loader')).toHaveCount(0);
     const firstWindow = page.locator('.calendar-window').first();
-    if (route === '/calendar') await firstWindow.focus();
+    if (route === '/calendar') {
+      await expect(firstWindow).toBeVisible();
+      await firstWindow.focus();
+    }
     const titleTopByWidth = new Map<number, number>();
     let standardHouseWidth = 0;
     for (const [width, height] of viewports) {

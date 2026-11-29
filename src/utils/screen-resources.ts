@@ -1,7 +1,7 @@
 import { nextTick } from 'vue';
 import { reportResourceFailure, type ResourceFailure } from './resource-diagnostics';
 
-const OPTIONAL_RESOURCE_TIMEOUT = 4_000;
+export const OPTIONAL_RESOURCE_TIMEOUT = 4_000;
 
 function aborted() { return new DOMException('Screen left', 'AbortError'); }
 
@@ -27,7 +27,7 @@ export class ImageReadinessError extends Error {
   }
 }
 
-async function imageReady(image: HTMLImageElement, signal: AbortSignal): Promise<void> {
+export async function imageReady(image: HTMLImageElement, signal: AbortSignal): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const cleanup = () => {
       image.removeEventListener('load', loaded);

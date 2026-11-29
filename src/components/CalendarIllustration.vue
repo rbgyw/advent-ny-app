@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { VNodeRef } from 'vue'
 import CalendarWindows from './CalendarWindows.vue'
 import doorShade from '../assets/calendar/door-shade.svg'
 // Original Figma vector layers. Interactive controls are provided by CalendarView.
@@ -88,11 +89,11 @@ import asset316 from '../assets/calendar/76163013-d6aa-41f0-a0a3-7488c6941bff.sv
 import asset317 from '../assets/calendar/8e64dbe9-3db5-470d-ad5c-d2769d4b49b5.svg'
 import asset318 from '../assets/calendar/ae50944f-2b7f-401e-90ea-77711bd7d5dc.svg'
 
-defineProps<{ availableDays: number[] }>()
+defineProps<{ availableDays: number[]; houseRef: VNodeRef }>()
 </script>
 <template>
 <div class="calendar-illustration" aria-hidden="true">
-<div style="position:absolute;left:9px;top:208px;width:375px;height:636px"><div style="position:absolute;left:15.2027px;top:81.2991px;width:343.4252px;height:518.1359px"><div data-figma-node="10:658" style="position:relative;width:100%;height:100%"><img alt="" :src="asset17" style="position:absolute;display:block;inset:0;max-width:none;width:100%;height:100%" draggable="false" /></div></div><div data-figma-node="10:774" style="display:contents;position:relative;width:100%;height:100%"><div data-figma-node="10:784" style="position:absolute;inset:4.81% 10.94% 87.8% 81.42%"><div style="position:absolute;inset:0 -1.75% -2.13% -1.75%"><img alt="" :src="asset18" style="display:block;max-width:none;width:100%;height:100%" draggable="false" /></div></div>
+<div style="position:absolute;left:9px;top:208px;width:375px;height:636px"><div style="position:absolute;left:15.2027px;top:81.2991px;width:343.4252px;height:518.1359px"><div data-figma-node="10:658" style="position:relative;width:100%;height:100%"><img :ref="houseRef" alt="" :src="asset17" fetchpriority="high" style="position:absolute;display:block;inset:0;max-width:none;width:100%;height:100%" draggable="false" /></div></div><div data-figma-node="10:774" style="display:contents;position:relative;width:100%;height:100%"><div data-figma-node="10:784" style="position:absolute;inset:4.81% 10.94% 87.8% 81.42%"><div style="position:absolute;inset:0 -1.75% -2.13% -1.75%"><img alt="" :src="asset18" style="display:block;max-width:none;width:100%;height:100%" draggable="false" /></div></div>
 <div data-figma-node="10:789" style="position:absolute;display:flex;inset:4.51% 81.17% 88.1% 11.2%;align-items:center;justify-content:center;container-type:size"><div style="flex:none;height:100cqh;width:100cqw;transform:scaleX(-1)"><div style="position:relative;width:100%;height:100%"><div style="position:absolute;inset:0 -1.75% -2.13% -1.75%"><img alt="" :src="asset19" style="display:block;max-width:none;width:100%;height:100%" draggable="false" /></div></div></div></div>
 <div data-figma-node="10:794" style="position:absolute;inset:0.8% 4.57% 88.07% 4.05%"><div style="position:absolute;inset:-0.61% -0.12% -0.57% -0.12%"><img alt="" :src="asset20" style="display:block;max-width:none;width:100%;height:100%" draggable="false" /></div></div>
 <div data-figma-node="10:795" style="position:absolute;height:73px;left:8px;top:0;width:364px"><img alt="" :src="asset21" style="position:absolute;display:block;inset:0;max-width:none;width:100%;height:100%" draggable="false" /></div>
