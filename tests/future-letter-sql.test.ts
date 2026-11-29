@@ -60,6 +60,8 @@ describe('production RPC and delivery SQL compatibility', () => {
     expect(Date.parse(result.due_at) - Date.parse(result.completed_at)).toBe(900_000);
     expect(result.response).toEqual({ letter_id: result.letter_id, deliver_on: result.due_at, scheduled: true });
     const stored = await row(); expect(stored.recipient_email).toBe('confirmed@example.org'); expect(stored.body).toBe('Письмо себе');
+    expect(new Date(stored.due_at).getTime()).toBe(Date.parse(result.due_at));
+    expect(new Date(stored.next_attempt_at).getTime()).toBe(Date.parse(result.due_at));
     const response = (await db.query('select response from public.task_responses')).rows[0]!;
     expect(JSON.stringify(response)).not.toContain('Письмо себе'); expect(JSON.stringify(response)).not.toContain('@');
     expect((await db.query("select status from public.user_tasks where user_id=$1 and task_id=16", [user])).rows[0]).toEqual({ status: 'completed' });
@@ -67,7 +69,26 @@ describe('production RPC and delivery SQL compatibility', () => {
   it('returns the reduced repeat response without overwriting the first letter', async () => {
     const first = await submit(); const again = await submit('Другое письмо');
     expect(again).toEqual({ letter_id: first.letter_id, task_id: 16, status: 'completed', due_at: first.due_at, already_submitted: true });
-    expect((await row()).body).toBe('Письмо себе');
+    await db.exec('reset role');
+    expect((await db.query('select id, body from public.future_letters')).rows).toEqual([
+      { id: first.letter_id, body: 'Письмо себе' },
+    ]);
+  });
+  it('rolls back the queued letter and leaves the task incomplete when saving metadata fails', async () => {
+    await db.exec(`reset role;
+      alter table public.task_responses add constraint test_reject_future_letter_metadata check (task_id <> 16);`);
+    try {
+      await login();
+      await expect(submit()).rejects.toThrow('test_reject_future_letter_metadata');
+      await db.exec('reset role');
+      expect((await db.query('select id from public.future_letters')).rows).toEqual([]);
+      expect((await db.query('select task_id from public.task_responses')).rows).toEqual([]);
+      expect((await db.query('select status, completed_at from public.user_tasks where user_id=$1 and task_id=16', [user])).rows).toEqual([
+        { status: 'not_started', completed_at: null },
+      ]);
+    } finally {
+      await db.exec('reset role; alter table public.task_responses drop constraint test_reject_future_letter_metadata');
+    }
   });
   it('preserves existing rows and the production submit RPC when reapplying the baseline', async () => {
     const saved = await submit(); await db.exec('reset role');
@@ -85,7 +106,10 @@ describe('production RPC and delivery SQL compatibility', () => {
   it('rejects unconfirmed users, unavailable tasks, invalid bodies, and unauthenticated calls', async () => {
     await db.exec('reset role; update auth.users set email_confirmed_at=null'); await login();
     await expect(submit()).rejects.toThrow('Confirmed email');
-    await db.exec('reset role; update auth.users set email_confirmed_at=now(); update public.user_tasks set available_date=current_date+1'); await login();
+    // The RPC opens tasks by the Moscow calendar date.
+    await db.exec(`reset role; update auth.users set email_confirmed_at=now();
+      update public.user_tasks set available_date=(now() at time zone 'Europe/Moscow')::date + 1;`);
+    await login();
     await expect(submit()).rejects.toThrow('not available');
     await expect(submit(' ')).rejects.toThrow('Invalid letter body');
     await login('anon', ''); await expect(submit()).rejects.toThrow('permission denied');
