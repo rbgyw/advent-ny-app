@@ -33,7 +33,7 @@ const emit = defineEmits<{ back: []; retry: [] }>();
       </header>
       <article class="december-card" :class="{ 'december-card--result': result }" :aria-labelledby="result ? undefined : 'december-title'">
         <template v-if="!result">
-          <slot name="decoration"><img v-if="mandatory" class="december-wreath" :src="wreath" alt="" /></slot>
+          <slot name="decoration"><img v-if="mandatory" class="december-wreath" width="47" height="45" :src="wreath" alt="" /></slot>
           <TaskDateLabel class="december-date" :available-date="assignment?.available_date" :day="day" />
           <h1 id="december-title"><slot name="title">{{ title }}</slot></h1>
           <p v-if="mandatory" class="december-badge">Обязательное задание</p>
@@ -94,11 +94,10 @@ const emit = defineEmits<{ back: []; retry: [] }>();
   content: '';
   pointer-events: none;
 }
-.december-wreath { position: absolute; right: 25px; top: 25px; }
+.december-wreath { float: inline-end; margin-block-start: -4px; margin-inline-start: 8px; }
 .december-date { margin-bottom: 12px; color: var(--dec-red); font-size: 12px; font-weight: 700; line-height: 15px; }
 .december-page h1, .december-page h2 { margin: 0; color: var(--dec-ink); font: 500 28px/30px 'Advent STIX', serif; letter-spacing: 0; }
 .december-page h2 { font-size: 21px; line-height: 25px; }
-.december-mandatory h1 { padding-right: 16px; }
 .december-badge { display: inline-block; margin-top: 12px; padding: 5px 8px; border-radius: 5px; background: var(--dec-red); color: #fff0d2; font-size: 11px; line-height: 15px; }
 .december-content { margin-top: 24px; }
 .december-card--result .december-content { margin-top: 0; }

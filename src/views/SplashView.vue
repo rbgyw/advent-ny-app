@@ -89,7 +89,7 @@ const mobileLamps = [
             <img :src="headingCalendar" alt="" style="left:252px;top:107.95px" />
           </DesignCanvas>
         </h1>
-        <p class="splash-description">Открывайте новые окошки каждый день,<br class="splash-copy-break" /> выполняйте задания и встречайте<br class="splash-copy-break" /> Новый год вместе с ГЕРОФАРМ!</p>
+        <p class="splash-description">Открывайте новые окошки каждый день,<br class="splash-mobile-break" /> выполняйте задания<br class="splash-desktop-break" /> и&nbsp;встречайте<br class="splash-mobile-break" /> Новый год вместе с&nbsp;ГЕРОФАРМ!</p>
         <RouterLink class="splash-start" to="/rules">
           <DesignCanvas class="splash-button-art" :width="305" :height="56" aria-hidden="true">
             <img :src="buttonBase" alt="" />
@@ -148,6 +148,7 @@ const mobileLamps = [
 .splash-copy h1 { margin: 0; line-height: 0; }
 .splash-title-art { width: min(270px, 72vw); margin-inline: auto; }
 .splash-description { max-width: 520px; margin: 15px auto 0; padding-inline: 16px; font-size: clamp(14px, 1.5vw, 18px); line-height: 1.571429; text-wrap: pretty; }
+.splash-desktop-break { display: none; }
 .splash-start { position: relative; display: grid; place-items: center; width: min(clamp(305px, 28vw, 350px), calc(100% - 32px)); min-height: 56px; aspect-ratio: 305 / 56; margin: 28px auto 0; border-radius: 18px; color: var(--color-action); font: 700 18px/22px var(--font-ui); text-decoration: none; transition: filter 160ms ease; }
 .splash-button-art { position: absolute; width: 100%; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .splash-button-border { left: 4.85px; top: 4.85px; }
@@ -186,7 +187,8 @@ const mobileLamps = [
   .splash-copy { padding-top: var(--copy-top); }
   .splash-title-wide { display: block; width: var(--wide-title-width); margin: 0 auto; }
   .splash-description { max-width: 529px; padding-inline: 12px; margin-top: 7px; font-size: 16px; line-height: 21.5px; }
-  .splash-copy-break { display: none; }
+  .splash-mobile-break { display: none; }
+  .splash-desktop-break { display: initial; }
   .splash-start { margin-top: clamp(20px, 2.08vw, 30px); width: clamp(305px, 26vw, 350.75px); }
   .splash-scenery { min-height: clamp(220px, 21.46vw, 309px); margin-top: 0; }
   .splash-wide-city { display: block; position: absolute; width: var(--city-width); bottom: 0; left: 50%; transform: translateX(-50%); }

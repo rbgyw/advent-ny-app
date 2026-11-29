@@ -204,7 +204,6 @@ function assetSource(src: string) { return assetRetry.value ? `${src}?retry=${as
 </template>
 
 <style scoped>
-:deep(h1) { max-width: 303px; }
 .guiding-poem { margin-bottom: 24px; text-align: right; font-style: italic; font-synthesis: style; }
 .guiding-search { margin-top: 22px; }
 .guiding-instruction { color: var(--dec-red); font-size: 12px; line-height: 18px; }
@@ -260,7 +259,7 @@ function assetSource(src: string) { return assetRetry.value ? `${src}?retry=${as
   45% { transform: scale(1.35) rotate(12deg); filter: drop-shadow(0 0 10px #ffe3a7); }
 }
 @media (prefers-reduced-motion: reduce) { .guiding-star.is-twinkling .guiding-star-art, .guiding-dialog-star.is-found, .is-celebrating .guiding-star .guiding-star-art, .is-celebrating .guiding-star.is-guiding .guiding-star-art, .is-celebrating .guiding-star.is-guiding::after { animation: none; } }
-@media (min-width: 700px) { .guiding-sky { max-width: min(480px, calc((100svh - 96px) * 313 / 557)); } :deep(h1) { max-width: none; } }
+@media (min-width: 700px) { .guiding-sky { max-width: min(480px, calc((100svh - 96px) * 313 / 557)); } }
 
 .guiding-result > p { margin-top: 24px; }
 .guiding-confirm { margin-top: 24px; }

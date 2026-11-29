@@ -104,12 +104,12 @@ function submit() {
       </header>
       <article class="sport-card" aria-labelledby="sport-title">
         <header class="sport-card-header">
+          <img :src="wreath" alt="" class="sport-wreath" width="47" height="45" />
           <div>
             <TaskDateLabel class="sport-date" :available-date="assignment?.available_date" :day="day" />
             <h1 id="sport-title" ref="heading" tabindex="-1">{{ title }}</h1>
             <p v-if="!pending && !completed" class="sport-badge">Обязательное задание</p>
           </div>
-          <img :src="wreath" alt="" class="sport-wreath" />
         </header>
 
         <p v-if="loading" class="sport-notice" role="status">Загружаем задание…</p>
@@ -247,10 +247,10 @@ function submit() {
 }
 .sport-card-header { position: relative; }
 .sport-card-header > div { min-width: 0; }
-.sport-wreath { position: absolute; top: -4px; right: 0; }
-.sport-date { margin-bottom: 12px; padding-right: 52px; color: var(--sport-red); font-size: 12px; font-weight: 700; line-height: 15px; }
+.sport-wreath { float: inline-end; margin-block-start: -4px; margin-inline-start: 8px; }
+.sport-date { margin-bottom: 12px; color: var(--sport-red); font-size: 12px; font-weight: 700; line-height: 15px; }
 h1, h2 { margin: 0; color: var(--sport-ink); font-family: 'Advent STIX', serif; font-weight: 500; letter-spacing: 0; }
-h1 { max-width: min(100%, 420px); padding-right: 40px; font-size: 28px; line-height: 30px; }
+h1 { font-size: 28px; line-height: 30px; }
 h2 { font-size: 20px; line-height: 25px; }
 .sport-badge { display: inline-block; margin-top: 12px; padding: 5px 8px; border-radius: 5px; background: var(--sport-red); color: #fff0d2; font-size: 11px; line-height: 15px; }
 .sport-copy { display: grid; gap: 20px; }

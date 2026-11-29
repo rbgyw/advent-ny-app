@@ -63,7 +63,7 @@ onBeforeUnmount(() => { disposed = true; observer?.disconnect(); });
         <FeedbackState v-else-if="!assignment" class="wish-notice" message="Задание не найдено." />
         <p v-else-if="!assignment.task" class="wish-notice">Задание откроется {{ formatDate(assignment.available_date) }}.</p>
         <template v-else>
-          <h1 id="wish-title" ref="heading" tabindex="-1"><template v-if="stage === 'intro'">А снег идет, а снег идет…</template><template v-else-if="stage === 'wishing'">Загадайте желание</template><template v-else>Пусть желание <br class="wish-result-break" />сбудется!</template></h1>
+          <h1 id="wish-title" ref="heading" tabindex="-1"><template v-if="stage === 'intro'">А снег идет, а снег идет…</template><template v-else-if="stage === 'wishing'">Загадайте желание</template><template v-else>Пусть желание сбудется!</template></h1>
           <WishGlobe v-if="stage !== 'accepted'" class="wish-illustration" />
           <div v-if="stage === 'intro'" class="wish-copy">
             <p>В Новый год принято загадывать желание на снежинке. Погода в регионах переменчива, и не всегда это возможно. Но в нашем новогоднем адвенте свои правила — мы гарантируем волшебный снегопад каждому сотруднику ГЕРОФАРМ.</p>
@@ -128,7 +128,6 @@ button:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px;
 @media (prefers-reduced-motion: reduce) { .wish-flake { top: var(--rest-y); animation: none; } }
 @media (max-width: 360px) { .wish-layout { padding-inline: 12px; } .wish-panel { padding-inline: 18px; } .wish-panel h1 { font-size: 26px; } }
 @media (min-width: 768px) { .wish-layout { padding-inline: 32px; } .wish-panel { padding-inline: 32px; } }
-@media (min-width: 768px) { .wish-result-break { display: none; } }
 
 .task-content-return { margin-top: 16px; }
 

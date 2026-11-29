@@ -75,8 +75,8 @@ test('the snowfall result has one desktop heading line and no small mood caption
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/task/13');
   await expect(page.locator('.wish-note')).toHaveCount(0);
-  await expect(page.locator('.wish-result-break')).not.toBeVisible();
   const title = page.locator('#wish-title');
+  await expect(title).toHaveText('Пусть желание сбудется!');
   expect(await title.evaluate(el => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))).toBeCloseTo(1, 1);
   await page.screenshot({ path: test.info().outputPath('snowfall-result-desktop.png') });
 });

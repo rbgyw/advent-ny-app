@@ -99,30 +99,17 @@ function cssUrl(url: string) {
             />
           </div>
           <div class="first-task-actions" aria-label="Праздничные наборы">
-            <template v-for="pack in firstTaskPacks" :key="pack.id">
-              <a
-                v-if="pack.href"
-                :href="pack.href"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="first-task-button task-action"
-                :class="
-                  pack.primary ? 'first-task-primary' : 'first-task-secondary'
-                "
-                >{{ pack.label }}</a
-              >
-              <AppButton
-                v-else
-                type="button"
-                class="first-task-button task-action"
-                :class="
-                  pack.primary ? 'first-task-primary' : 'first-task-secondary'
-                "
-                disabled
-              >
-                {{ pack.label }}
-              </AppButton>
-            </template>
+            <a
+              v-for="pack in firstTaskPacks"
+              :key="pack.id"
+              :href="pack.href"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="first-task-button task-action"
+              :class="pack.primary ? 'first-task-primary' : 'first-task-secondary'"
+            >
+              {{ pack.label }}
+            </a>
           </div>
         </template>
         <CalendarReturnButton v-if="!loading && !error && assignment?.task" class="task-content-return" :completed="assignment.status === 'completed'" @click="emit('back')" />
@@ -308,15 +295,10 @@ function cssUrl(url: string) {
   border: 1px solid #dcc8a8;
   color: #a7280b;
 }
-.first-task-button:disabled {
-  cursor: default;
-  opacity: 1;
-  -webkit-text-fill-color: currentColor;
-}
-.first-task-primary:not(:disabled):hover {
+.first-task-primary:hover {
   background: #962107;
 }
-.first-task-secondary:not(:disabled):hover {
+.first-task-secondary:hover {
   background: #f8e8c8;
 }
 .first-task-button:focus-visible,

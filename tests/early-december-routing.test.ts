@@ -59,11 +59,18 @@ beforeEach(() => {
 });
 
 describe('December 1, 3 and 4 conflict resolution', () => {
-  it('keeps the active emoji link in the updated first screen', async () => {
+  it('links to the emoji and both sticker packs in the first task', async () => {
     const view = await open(1);
-    const link = view.get('a[href="https://t.me/addemoji/newyeargeropharm"]');
-    expect(link.text()).toBe('Добавить эмодзи');
-    expect(link.attributes('target')).toBe('_blank');
+    for (const [url, label] of [
+      ['https://t.me/addemoji/newyeargeropharm', 'Добавить эмодзи'],
+      ['https://t.me/addstickers/NovogodnieStikeryGEROFARM', 'Добавить стикеры в Telegram'],
+      ['https://max.ru/stickerset/lGA1I5jEabom_ltIs0QL4XVjYPePaDBBzS1AEXcbmSc', 'Добавить стикеры в MAX'],
+    ]) {
+      const link = view.get(`a[href="${url}"]`);
+      expect(link.text()).toBe(label);
+      expect(link.attributes('target')).toBe('_blank');
+      expect(link.attributes('rel')).toBe('noopener noreferrer');
+    }
   });
   it('routes day 4 to the optional memory form and persists the text and sender to task 3', async () => {
     const view = await open(4);

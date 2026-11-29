@@ -158,7 +158,7 @@ onBeforeUnmount(() => { observer?.disconnect(); cancelAnimationFrame(resizeFrame
       <AppHeader class="crossword-header"><img decoding="async" :src="wordmark" alt="ГЕРОФАРМ" /><CalendarReturnButton class="calendar-back" @click="emit('back')" placement="header" /></AppHeader>
       <AppCard :ref="bindCard" class="crossword-card" :class="{ 'is-playing': started }" aria-labelledby="crossword-title">
         <div class="card-dots" aria-hidden="true"><img decoding="async" v-for="(point, index) in borderDots" :key="index" :src="dot" :style="point" alt="" /></div>
-        <img decoding="async" class="crossword-wreath" :src="wreath" alt="" />
+        <img decoding="async" class="crossword-wreath" width="47" height="45" :src="wreath" alt="" />
         <TaskDateLabel class="crossword-date" :available-date="assignment?.available_date" :day="day" />
         <h1 id="crossword-title">Качество начинается с деталей</h1>
         <div class="crossword-badge" :style="{ backgroundImage: cssUrl(badge) }">Обязательное задание</div>
@@ -241,7 +241,7 @@ button { cursor: pointer; font-family: inherit; letter-spacing: 0; }
 .crossword-card.is-playing { padding-bottom: 42px; }
 .card-dots { position: absolute; pointer-events: none; inset: 0; }
 .card-dots img { position: absolute; }
-.crossword-wreath { position: absolute; right: 25.46px; top: 25px; }
+.crossword-wreath { float: inline-end; margin-block-start: -4px; margin-inline-start: 8px; }
 .crossword-date { margin: 0 0 14px; color: var(--color-action); font-size: 12px; line-height: 15px; font-weight: 700; }
 h1 { margin: 0; color: var(--color-ink); font: 500 28px/30px var(--font-display); letter-spacing: 0; }
 .crossword-badge { width: 140px; height: 25px; display: flex; align-items: center; justify-content: center; margin-top: 11px; color: var(--color-cream); font-size: 11px; line-height: 13px; background-repeat: no-repeat; }
