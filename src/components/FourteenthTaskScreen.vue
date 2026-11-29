@@ -151,7 +151,7 @@ function submit() {
           />
         </div>
         <div class="raskobki-heading">
-          <img decoding="async" class="raskobki-wreath" :src="wreath" alt="" />
+          <img decoding="async" class="raskobki-wreath" width="47" height="45" :src="wreath" alt="" />
           <TaskDateLabel class="raskobki-date" :available-date="assignment?.available_date" :day="day" />
           <h1 id="raskobki-title">Ра[скобки]</h1>
           <p class="raskobki-badge">Обязательное задание</p>
@@ -288,8 +288,7 @@ button { cursor: pointer; font: inherit; letter-spacing: inherit; }
   offset-rotate: 0deg;
 }
 
-.raskobki-heading { position: relative; padding-right: 56px; }
-.raskobki-wreath { position: absolute; top: -5px; right: 1px; display: block; }
+.raskobki-wreath { float: inline-end; margin-block-start: -5px; margin-inline-start: 8px; }
 .raskobki-date { color: var(--raskobki-red); font-size: 12px; line-height: 15px; font-weight: 700; }
 
 .raskobki-heading h1 {

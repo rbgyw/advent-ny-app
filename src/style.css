@@ -56,6 +56,11 @@ body {
   user-select: none;
 }
 
+/* Static sections and headings can receive reading focus after a transition. */
+:is(main, section, div, h1, h2, h3, h4, h5, h6)[tabindex='-1']:not([role]):focus {
+  outline: none;
+}
+
 h1,
 h2 {
   font-family: var(--heading);

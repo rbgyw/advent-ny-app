@@ -70,7 +70,7 @@ onBeforeUnmount(() => { observer?.disconnect(); closePopup(); });
       <AppHeader class="film-header"><img :src="wordmark" alt="ГЕРОФАРМ" /><CalendarReturnButton @click="emit('back')" placement="header" /></AppHeader>
       <AppCard class="film-panel" :style="{ '--panel-art': cssUrl(panelArt) }" aria-labelledby="film-title">
         <TaskDateLabel class="film-date" :available-date="assignment?.available_date" :day="day" />
-        <h1 id="film-title">Новый год начинается<br />с любимого кино</h1>
+        <h1 id="film-title">Новый год начинается с&nbsp;любимого кино</h1>
         <LoadingState v-if="loading" class="film-notice" role="status" />
         <div v-else-if="error" class="film-notice" role="alert"><p>{{ error }}</p><AppButton class="film-button task-action" @click="emit('retry')">Попробовать снова</AppButton></div>
         <p v-else-if="!assignment" class="film-notice">Задание не найдено.</p>

@@ -1,9 +1,10 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { mockBackend, taskIdAtPosition, userId } from './fixture';
 
 const viewports = [
   { width: 320, height: 568 }, { width: 360, height: 740 },
   { width: 393, height: 852 }, { width: 551, height: 917 },
+  { width: 639, height: 900 }, { width: 640, height: 900 },
   { width: 768, height: 1024 }, { width: 844, height: 390 },
   { width: 1024, height: 768 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 },
 ];
@@ -19,6 +20,27 @@ async function layoutReady(page: Page) {
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   await expect(page.locator('main')).toHaveCSS('background-image', /gradient/);
+}
+
+async function renderedLines(locator: Locator) {
+  return locator.evaluate(async element => {
+    await document.fonts.ready;
+    const wordsByLine = new Map<number, string[]>();
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const top = range.getBoundingClientRect().top;
+        const words = wordsByLine.get(top) ?? [];
+        words.push(word[0]);
+        wordsByLine.set(top, words);
+      }
+    }
+    return [...wordsByLine.values()].map(words => words.join(' '));
+  });
 }
 
 for (const route of ['/', '/rules']) {
@@ -38,10 +60,17 @@ for (const route of ['/', '/rules']) {
         expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + .5);
       }
       if (route === '/') {
-        const font = await page.locator('.splash-description').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+        const description = page.locator('.splash-description');
+        const font = await description.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
         expect(font).toBeGreaterThanOrEqual(14);
         const title = await page.locator('h1').boundingBox(), action = await page.locator('.splash-start').boundingBox();
         expect(action!.y).toBeGreaterThan(title!.y + title!.height);
+        const lines = await renderedLines(description);
+        expect(lines.some(line => line.includes('и встречайте'))).toBe(true);
+        if (viewport.width >= 640) expect(lines).toEqual([
+          'Открывайте новые окошки каждый день, выполняйте задания',
+          'и встречайте Новый год вместе с ГЕРОФАРМ!',
+        ]);
       } else {
         const font = await page.locator('.rules-card > p').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
         expect(font).toBeGreaterThanOrEqual(14.7);
@@ -56,6 +85,51 @@ for (const route of ['/', '/rules']) {
     expect(backend.calls).toHaveLength(0);
   });
 }
+
+test('all 25 task headings use the card width and wrap without overlapping the wreath', async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockBackend(page);
+  for (let day = 1; day <= 25; day++) {
+    await page.goto(`/task/${day}`);
+    const heading = page.locator('main h1');
+    await expect(heading).toBeVisible();
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      const label = `day ${day} at ${viewport.width}px`;
+      const layout = await heading.evaluate(async element => {
+        await document.fonts.ready;
+        const parent = element.parentElement!;
+        const style = getComputedStyle(parent);
+        const paddingLeft = parseFloat(style.paddingLeft);
+        const paddingRight = parseFloat(style.paddingRight);
+        const parentRect = parent.getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = Array.from(range.getClientRects());
+        const wreath = element.closest('main')!.querySelector('img[class$="-wreath"]')?.getBoundingClientRect();
+        return {
+          headingWidth: bounds.width,
+          availableWidth: parent.clientWidth - paddingLeft - paddingRight,
+          textFits: lines.every(line => line.left >= parentRect.left + paddingLeft - 1 &&
+            line.right <= parentRect.right - paddingRight + 1),
+          overlapsWreath: wreath && lines.some(line => line.bottom > wreath.top && line.top < wreath.bottom &&
+            line.right > wreath.left && line.left < wreath.right),
+          lineCount: new Set(lines.map(line => line.top)).size,
+        };
+      });
+      expect(Math.abs(layout.headingWidth - layout.availableWidth), label).toBeLessThanOrEqual(1);
+      expect(layout.textFits, label).toBe(true);
+      expect(layout.overlapsWreath, label).toBeFalsy();
+      if (viewport.width >= 1024) expect(layout.lineCount, label).toBe(1);
+      if (day === 17 && viewport.width === 320) expect(layout.lineCount, label).toBeGreaterThan(1);
+    }
+    if (day === 17) {
+      await heading.evaluate(element => { element.textContent = `${element.textContent} `.repeat(6); });
+      expect((await renderedLines(heading)).length).toBeGreaterThan(1);
+    }
+  }
+});
 
 test('mobile splash keeps the Figma artwork proportions and the start action works', async ({ page }) => {
   await mockBackend(page, { authenticated: false });

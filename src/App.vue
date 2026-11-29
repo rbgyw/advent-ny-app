@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { RouterView } from 'vue-router';
 import { navigationPending, navigationError, navigationDestination, screenPending, screenError, screenBackground, screenBackgroundLayer } from './router/status';
@@ -8,6 +8,11 @@ import ScreenLoader from './components/ui/ScreenLoader.vue';
 import ScreenReadyBoundary from './components/ui/ScreenReadyBoundary.vue';
 usePageMotion();
 const pinia = getActivePinia()!;
+const calendarOwner = computed(() => pinia.state.value.auth?.user?.id as string | undefined);
+const cachedCalendarReady = ref(false);
+watch(calendarOwner, () => { cachedCalendarReady.value = false; }, { flush: 'sync' });
+const returningToCalendar = computed(() => Boolean(calendarOwner.value) && cachedCalendarReady.value &&
+  /^\/calendar\/?(?:[?#]|$)/.test(navigationDestination.value));
 const task = computed(() => /^\/task\//.test(navigationDestination.value || location.pathname));
 const splash = computed(() => /^\/(?:[?#]|$)/.test(navigationDestination.value || location.pathname));
 const theme = computed(() => {
@@ -23,12 +28,17 @@ function retry() { window.location.reload(); }
 </script>
 
 <template>
-  <ScreenLoader v-if="navigationPending || screenPending || navigationError || screenError"
-    :label="task ? 'Загружаем задание...' : 'Открываем календарь...'"
+  <ScreenLoader v-if="navigationError || screenError || (!returningToCalendar && (navigationPending || screenPending))"
+    :label="splash ? 'Загружаем заставку…' : task ? 'Загружаем задание...' : 'Открываем календарь...'"
     :data-splash="splash ? '' : undefined"
     :theme="theme" :background="screenBackground" :background-layer="screenBackgroundLayer" :error="navigationError || screenError" @retry="retry" />
   <RouterView v-slot="{ Component, route }">
-    <ScreenReadyBoundary v-if="Component" :key="route.fullPath" :destination="route.fullPath">
+    <KeepAlive :key="calendarOwner">
+      <ScreenReadyBoundary v-if="Component && route.name === 'calendar'" :destination="route.fullPath" @ready="cachedCalendarReady = true">
+        <component :is="Component" />
+      </ScreenReadyBoundary>
+    </KeepAlive>
+    <ScreenReadyBoundary v-if="Component && route.name !== 'calendar'" :key="route.fullPath" :destination="route.fullPath" :retain-during-navigation="returningToCalendar">
       <component :is="Component" />
     </ScreenReadyBoundary>
   </RouterView>

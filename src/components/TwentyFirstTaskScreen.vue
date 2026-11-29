@@ -174,7 +174,7 @@ function backFromResult() {
           />
         </div>
         <div class="nonogram-heading">
-          <img class="nonogram-wreath" :src="wreath" alt="" />
+          <img class="nonogram-wreath" width="47" height="45" :src="wreath" alt="" />
           <TaskDateLabel class="nonogram-date" :available-date="assignment?.available_date" :day="day" />
           <h1 id="nonogram-title">Что скрывает нонограм?</h1>
           <p class="nonogram-badge">Обязательное задание</p>
@@ -310,12 +310,10 @@ button:focus-visible, summary:focus-visible { outline: 2px solid currentColor; o
 .nonogram-panel::before { border-image: url('../assets/nonogram/panel.svg') 24 fill / 24px stretch; }
 .nonogram-dots { position: absolute; inset: 0; z-index: -1; overflow: clip; pointer-events: none; }
 .nonogram-dots img { position: absolute; top: 0; left: 0; offset-path: inset(5px round 17px); offset-rotate: 0deg; }
-.nonogram-heading { position: relative; padding-right: 56px; }
-.nonogram-wreath { position: absolute; top: -5px; right: 1px; display: block; }
+.nonogram-wreath { float: inline-end; margin-block-start: -5px; margin-inline-start: 8px; }
 .nonogram-date { color: var(--accent); font-size: 12px; line-height: 15px; font-weight: 700; }
 
 .nonogram-heading h1 {
-  max-width: 225px;
   margin: 13px 0 11px;
   color: var(--heading-color);
   font: 500 28px/30px 'Advent STIX', serif;
@@ -469,7 +467,6 @@ button:focus-visible, summary:focus-visible { outline: 2px solid currentColor; o
   .nonogram-layout { padding-inline: 32px; }
   .nonogram-panel { padding-inline: 32px; }
 }
-@media (min-width: 700px) { .nonogram-heading h1 { max-width: none; } }
 
 .nonogram-return { margin-top: 16px; }
 </style>

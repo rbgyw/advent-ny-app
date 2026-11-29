@@ -105,7 +105,7 @@ onBeforeUnmount(() => observer?.disconnect());
       <AppHeader variant="task" class="stereo-header" :wordmark="wordmark" @back="emit('back')" />
       <AppCard :ref="bindPanel" class="stereo-panel" :class="{ 'has-error': incorrect || saveError, 'is-complete': completed }" :style="{ '--panel-art': cssUrl(panelArt) }" aria-labelledby="stereo-title">
         <div class="stereo-dots" aria-hidden="true"><img decoding="async" v-for="(point, index) in borderDots" :key="index" :src="dot" :style="point" alt="" /></div>
-        <img decoding="async" class="stereo-wreath" :src="wreath" alt="" />
+        <img decoding="async" class="stereo-wreath" width="47" height="45" :src="wreath" alt="" />
         <TaskDateLabel class="stereo-date" :available-date="assignment?.available_date" :day="day" />
         <h1 id="stereo-title">Что скрывается за узором?</h1>
         <p class="stereo-badge" :style="{ backgroundImage: cssUrl(badge) }"><span>Обязательное задание</span></p>
@@ -167,9 +167,9 @@ button { cursor: pointer; font-family: inherit; letter-spacing: 0; }
 .stereo-panel::before { content: ''; position: absolute; z-index: -1; inset: 0; border: 24px solid transparent; border-image: var(--panel-art) 24 fill / 24px stretch; pointer-events: none; }
 .stereo-dots { position: absolute; inset: 0; pointer-events: none; }
 .stereo-dots img { position: absolute; }
-.stereo-wreath { position: absolute; right: 25.46px; top: 24.93px; }
+.stereo-wreath { float: inline-end; margin-block-start: -4px; margin-inline-start: 8px; }
 .stereo-date { margin: 0 0 14px; color: var(--color-action); font-size: 12px; line-height: 15px; font-weight: 700; }
-.stereo-panel h1 { margin: 0; color: var(--color-ink); font: 500 clamp(18px, 4.6vw, 28px)/1.2 var(--font-display); letter-spacing: 0; white-space: nowrap; }
+.stereo-panel h1 { margin: 0; color: var(--color-ink); font: 500 clamp(18px, 4.6vw, 28px)/1.2 var(--font-display); letter-spacing: 0; }
 .stereo-badge { display: flex; align-items: center; justify-content: center; width: 140px; height: 25px; margin-top: 11px; font-size: 11px; line-height: 13px; }
 .stereo-badge span, .stereo-check span { color: transparent; background-clip: text; background-image: linear-gradient(77.653deg, #e8b77e .55732%, #ffe6bc 19.578%, var(--color-cream) 72.836%, #efc087 99.465%); }
 .stereo-required { color: var(--color-action); }
@@ -205,7 +205,7 @@ legend { padding: 0; font-size: 14px; line-height: 17px; font-weight: 700; }
 .stereo-panel.has-error:not(.is-complete) + .stereo-footer { margin-top: 23px; }
 .stereo-notice { min-height: 140px; margin-top: 24px; }
 button:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
-@media (max-width: 360px) { .stereo-layout { padding-inline: 12px; } .stereo-panel { padding-inline: 18px; } .stereo-cells { gap: 4px; } .stereo-wreath { right: 19px; } .stereo-instructions { padding-inline: 12px; } .stereo-instructions h2 { font-size: 18px; } }
+@media (max-width: 360px) { .stereo-layout { padding-inline: 12px; } .stereo-panel { padding-inline: 18px; } .stereo-cells { gap: 4px; } .stereo-instructions { padding-inline: 12px; } .stereo-instructions h2 { font-size: 18px; } }
 @media (min-width: 768px) { .stereo-layout { padding-inline: 32px; } .stereo-panel { padding-inline: 32px; } }
 .stereo-enlarge { display: block; margin: 12px auto 0; min-height: 44px; padding: 8px; border: 0; background: transparent; color: #a7280b; font: inherit; }
 .stereo-fullscreen { box-sizing: border-box; position: fixed; inset: 0; width: 100vw; max-width: none; height: 100svh; max-height: none; margin: 0; padding: 64px 16px 24px; border: 0; background: #fff5e3; overflow: auto; }

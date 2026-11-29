@@ -111,7 +111,6 @@ function submit() {
 <style scoped>
 .photo-form { margin-top: 28px; }
 :deep(.december-card--result) .photo-form { margin-top: 0; }
-:deep(h1) { max-width: 230px; }
 .photo-reference { display: block; width: auto; height: auto; max-width: 100%; max-height: min(480px, 65svh); margin-inline: auto; object-fit: contain; border-radius: 13px; background: transparent; }
 .photo-required { color: var(--dec-red); }
 </style>

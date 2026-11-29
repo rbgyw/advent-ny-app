@@ -69,9 +69,6 @@ function markViewed() {
 </template>
 
 <style scoped>
-@media (min-width: 380px) and (max-width: 699px) {
-  :deep(h1) { width: calc(100% + 17px); }
-}
 .movie-television { display: block; width: 100%; height: auto; margin-bottom: 26px; }
 .movie-image { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
 .movie-details { padding: 18px; color: #70492c; }

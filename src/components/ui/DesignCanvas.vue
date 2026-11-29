@@ -6,7 +6,8 @@ const root = ref<HTMLElement>();
 const scale = ref(1);
 let observer: ResizeObserver | undefined;
 function measure() {
-  if (root.value) scale.value = root.value.getBoundingClientRect().width / props.width;
+  const width = root.value?.getBoundingClientRect().width ?? 0;
+  if (width > 0) scale.value = width / props.width;
 }
 onMounted(() => {
   measure();

@@ -1,7 +1,7 @@
 import { nextTick } from 'vue';
 import { reportResourceFailure, type ResourceFailure } from './resource-diagnostics';
 
-const OPTIONAL_RESOURCE_TIMEOUT = 4_000;
+export const OPTIONAL_RESOURCE_TIMEOUT = 4_000;
 
 function aborted() { return new DOMException('Screen left', 'AbortError'); }
 
@@ -27,7 +27,7 @@ export class ImageReadinessError extends Error {
   }
 }
 
-async function imageReady(image: HTMLImageElement, signal: AbortSignal): Promise<void> {
+export async function imageReady(image: HTMLImageElement, signal: AbortSignal): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const cleanup = () => {
       image.removeEventListener('load', loaded);
@@ -125,13 +125,14 @@ export function observeScreenResources(root: HTMLElement): () => void {
     probe('image', image, source);
   }
   function assetEvent(event: Event) {
+    if (!root.isConnected) return;
     const image = event.target;
     if (!(image instanceof HTMLImageElement)) return;
     if (event.type === 'load') image.removeAttribute('data-screen-image-fallback');
     watchImage(image);
   }
   function scan() {
-    if (lifetime.signal.aborted) return;
+    if (lifetime.signal.aborted || !root.isConnected) { changed.clear(); return; }
     const visit = (element: Element) => {
       if (element.matches('dialog:not([open]), [hidden]')) return;
       const style = getComputedStyle(element);
@@ -169,14 +170,16 @@ export function observeScreenResources(root: HTMLElement): () => void {
     finally { changed.clear(); }
   }
   function schedule() {
+    if (!root.isConnected) return;
     changed.clear();
     changed.add(root);
     scheduleFrame();
   }
   function scheduleFrame() {
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; scan(); });
+    if (root.isConnected && !frame) frame = requestAnimationFrame(() => { frame = 0; scan(); });
   }
   function fontFailure(event: Event) {
+    if (!root.isConnected) return;
     const faces = (event as Event & { fontfaces?: FontFace[] }).fontfaces ?? [];
     const sources = fontSources();
     for (const face of faces) for (const url of sources.get(fontFamily(face.family)) ?? ['']) {
@@ -184,10 +187,11 @@ export function observeScreenResources(root: HTMLElement): () => void {
     }
   }
   function watchFonts() {
+    if (!root.isConnected) return;
     document.fonts?.forEach(face => {
       if (face.status !== 'loading' || fontTimers.has(face)) return;
       fontTimers.set(face, setTimeout(() => {
-        if (face.status !== 'loading' || lifetime.signal.aborted) return;
+        if (face.status !== 'loading' || lifetime.signal.aborted || !root.isConnected) return;
         const sources = fontSources().get(fontFamily(face.family)) ?? [''];
         for (const source of sources) report('font', 'timeout', source);
       }, OPTIONAL_RESOURCE_TIMEOUT));
@@ -199,6 +203,7 @@ export function observeScreenResources(root: HTMLElement): () => void {
   document.fonts?.addEventListener('loading', watchFonts);
   watchFonts();
   const observer = new MutationObserver(records => {
+    if (!root.isConnected) return;
     for (const record of records) {
       if (record.type === 'attributes') changed.add(record.target as Element);
       else for (const node of record.addedNodes) if (node instanceof Element) changed.add(node);

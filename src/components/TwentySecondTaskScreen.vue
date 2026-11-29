@@ -78,7 +78,6 @@ onBeforeUnmount(() => {
 :deep(.december-card:has(.video-summary)) { padding-bottom: 33px; }
 :deep(.december-date) { margin-bottom: 13px; }
 :deep(.december-content) { margin-top: 25px; }
-:deep(h1) { max-width: 291px; }
 .video-intro { width: 100%; }
 .video-counter { margin-top: 22px; color: var(--dec-red); font-size: 12px; font-weight: 700; line-height: 15px; }
 .video-progress { height: 7px; margin-top: 13px; overflow: hidden; border-radius: 4px; background: #ebd6b7; }
@@ -105,5 +104,4 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 359px) { .video-choices button { font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { .video-progress > div { transition: none; } }
-@media (min-width: 700px) { :deep(h1) { max-width: none; } }
 </style>

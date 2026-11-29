@@ -53,7 +53,6 @@ function markViewed() {
 </template>
 
 <style scoped>
-:deep(h1) { max-width: 292px; }
 .memory-photo {
   position: relative;
   display: grid;
@@ -73,5 +72,4 @@ function markViewed() {
 .memory-story h3 { margin: 0 0 10px; color: var(--dec-red); font: 700 14px/20px 'Advent Inter', sans-serif; }
 .memory-story p { white-space: pre-line; }
 .memory-actions { margin-top: 24px; }
-@media (min-width: 700px) { :deep(h1) { max-width: none; } }
 </style>

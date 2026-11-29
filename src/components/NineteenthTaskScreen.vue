@@ -251,7 +251,6 @@ function retryImage() {
 </template>
 
 <style scoped>
-:deep(h1) { max-width: 245px; }
 .podzhik-preload { display: none; }
 .podzhik-sample { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 14px; margin: 28px 0 24px; padding: 8px 16px 8px 0; }
 .podzhik-sample img { display: block; width: 104px; height: 159px; max-width: none; margin-left: -5px; }

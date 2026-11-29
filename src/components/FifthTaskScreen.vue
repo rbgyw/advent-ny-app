@@ -173,7 +173,7 @@ onBeforeUnmount(() => { clearTimeout(timer); observer?.disconnect(); cancelAnima
 .pairs-panel.is-won { padding-bottom: 49px; }
 .pairs-panel::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border: 24px solid transparent; border-image: var(--panel-art) 24 fill / 24px stretch; }
 .pairs-date { margin: 0 0 13px; color: var(--color-action); font-size: 12px; line-height: 15px; font-weight: 700; }
-.pairs-panel h1 { box-sizing: border-box; width: calc(100% + 17px); margin: 0; color: var(--color-ink); font: 500 28px/30px var(--font-display); letter-spacing: 0; }
+.pairs-panel h1 { margin: 0; color: var(--color-ink); font: 500 28px/30px var(--font-display); letter-spacing: 0; }
 .pairs-copy { margin-top: 22px; color: #836045; }
 .pairs-copy p { margin: 0 0 20px; }
 .pairs-copy p:last-child { margin-bottom: 0; }
