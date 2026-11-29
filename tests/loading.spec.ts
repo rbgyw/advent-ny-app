@@ -51,7 +51,8 @@ for (const { width, asset } of [
     await requested.wait;
     const canvas = page.locator('.calendar-canvas');
     const number = canvas.locator('[data-name="window-1"] > p');
-    await expect(page.locator('.calendar-daily')).toBeVisible();
+    await expect(page.locator('.screen-loader')).toBeVisible();
+    await expect(page.locator('.calendar-daily')).toBeHidden();
     await expect(canvas).toHaveAttribute('data-house', 'loading');
     await expect(number).toBeHidden();
     await expect(canvas.locator('.calendar-window').first()).toBeHidden();
@@ -76,6 +77,57 @@ test('windows remain usable when the calendar house is unavailable', async ({ pa
   await expect(firstWindow).toHaveText('1');
   await firstWindow.click();
   await expect(page).toHaveURL('/task/1');
+});
+
+test('a direct task visit loads the calendar on return and never shows a partial scene', async ({ page }) => {
+  await mockBackend(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const title = barrier(), requested = barrier();
+  const calendarTitle = /\/assets\/title-[\w-]{8}\.svg$/;
+  const calendarRequests: string[] = [];
+  page.on('request', request => {
+    if (/\/assets\/CalendarView-|\/assets\/house-/.test(request.url())) calendarRequests.push(request.url());
+  });
+  await page.route(calendarTitle, async route => { requested.release(); await title.wait; await route.continue(); });
+  await page.goto('/task/25');
+  const back = page.locator('.fortune-header .calendar-return');
+  await expect(back).toBeVisible();
+  expect(calendarRequests).toEqual([]);
+  await back.click();
+  await requested.wait;
+  await expect(page).toHaveURL('/calendar');
+  await expect(page.locator('.calendar-canvas')).toHaveAttribute('data-house', 'ready');
+  await expect(page.locator('.screen-loader')).toBeVisible();
+  await expect(page.locator('.calendar-page')).toBeHidden();
+  title.release();
+  await expect(page.locator('.screen-loader')).toHaveCount(0);
+  await expect(page.locator('.desktop-calendar-title')).toBeVisible();
+  await expect(page.locator('.desktop-house')).toBeVisible();
+});
+
+test('a cached calendar stays usable while stale assignments refresh in the background', async ({ page }) => {
+  const backend = await mockBackend(page);
+  await page.goto('/calendar');
+  await page.locator('.calendar-window').first().click();
+  await expect(page.locator('.task-content-return')).toBeVisible();
+  await page.clock.setFixedTime(new Date(Date.now() + 31_000));
+  backend.completed.add(7);
+
+  const refresh = barrier(), requested = barrier();
+  await page.route('**/rest/v1/user_tasks?*', async route => {
+    requested.release();
+    await refresh.wait;
+    await route.fallback();
+  });
+  await page.locator('.task-content-return').click();
+  await requested.wait;
+  const window = page.locator('.calendar-window').nth(6);
+  await expect(window).toBeVisible();
+  await expect(window).toBeEnabled();
+  await expect(page.locator('.screen-loader')).toHaveCount(0);
+  await expect(window.locator('.calendar-completed')).toHaveCount(0);
+  refresh.release();
+  await expect(window.locator('.calendar-completed')).toBeVisible();
 });
 
 test('a stalled calendar house falls back to numbered buttons and can still recover', async ({ page }) => {

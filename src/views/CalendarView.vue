@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { useCampaignClock } from '../composables/useCampaignClock';
 import { asyncScreen } from '../utils/async-screen';
-import { imageReady, OPTIONAL_RESOURCE_TIMEOUT } from '../utils/screen-resources';
+import { ImageReadinessError, imageReady, OPTIONAL_RESOURCE_TIMEOUT } from '../utils/screen-resources';
+import { reportResourceFailure } from '../utils/resource-diagnostics';
 import { useScreenReadiness } from '../composables/useScreenReadiness';
 import AppButton from '../components/ui/AppButton.vue';
 import PageLayout from '../components/ui/PageLayout.vue';
 import DesignCanvas from '../components/ui/DesignCanvas.vue';
 import MobileCalendarFlurries from '../components/MobileCalendarFlurries.vue';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type VNodeRef } from 'vue'
+import { computed, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, shallowRef, watch, type VNodeRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -46,9 +47,12 @@ const { track } = useScreenReadiness()
 const router = useRouter()
 const authStore = useAuthStore()
 const calendarStore = useCalendarStore()
+const waitingForAssignments = computed(() => calendarStore.loading && calendarStore.tasks.length === 0)
 const { user, loading, error } = storeToRefs(authStore)
 const { today } = useCampaignClock()
 const menu = ref<HTMLDetailsElement | null>(null)
+const scene = ref<HTMLElement>()
+const titleLoad = new AbortController()
 const houseImage = shallowRef<HTMLImageElement>()
 const houseState = ref<'loading' | 'ready' | 'fallback'>('loading')
 const setHouseImage: VNodeRef = element => {
@@ -67,6 +71,30 @@ watch(houseImage, (image, _, onCleanup) => {
     }).finally(() => clearTimeout(timeout))
   }
 }, { immediate: true, flush: 'sync' })
+void track(new Promise<void>(resolve => {
+  const stop = watch(houseState, state => {
+    if (state === 'loading') return
+    stop()
+    resolve()
+  })
+  onBeforeUnmount(() => { stop(); resolve() })
+}))
+
+function trackTitle() {
+  const images = [...(scene.value?.querySelectorAll<HTMLImageElement>('[data-calendar-title]') ?? [])]
+  const timeout = setTimeout(() => titleLoad.abort(), OPTIONAL_RESOURCE_TIMEOUT)
+  const work = images.map(async image => {
+    try { await imageReady(image, titleLoad.signal) }
+    catch (failure) {
+      if (!scene.value?.contains(image)) return
+      const reason = titleLoad.signal.aborted ? 'timeout' : failure instanceof ImageReadinessError ? failure.reason : 'unexpected'
+      reportResourceFailure('image', reason, image.currentSrc || image.src)
+      image.setAttribute('data-screen-image-fallback', '')
+    }
+  })
+  void track(Promise.all(work).finally(() => clearTimeout(timeout)))
+}
+
 const assignments = computed(() => new Map(calendarStore.tasks.map(task => [task.position, task])))
 const windows = computed(() => Array.from({ length: 25 }, (_, index) => {
   const day = index + 1
@@ -92,7 +120,9 @@ const dailyLabel = computed(() => {
   const next = [...calendarStore.tasks].sort((a, b) => a.available_date.localeCompare(b.available_date))[0]
   return next ? `Первое окошко — ${shortCalendarDate(next.available_date)}` : 'Задания появятся здесь'
 })
-watch(today, () => { void loadCalendar(user.value?.id, true) })
+let active = false
+let opened = false
+watch(today, () => { if (active) void loadCalendar(user.value?.id, true) })
 function refreshVisibleCalendar() { if (!document.hidden) void loadCalendar(user.value?.id, true) }
 function closeMenu() {
   if (menu.value?.open) {
@@ -123,21 +153,35 @@ async function handleLogout() {
   }
 }
 watch(() => user.value?.id, userId => { void track(loadCalendar(userId)) }, { immediate: true })
-onMounted(() => {
+function activate() {
+  if (active) return
+  active = true
+  updateDesktop()
+  if (opened) void loadCalendar(user.value?.id)
+  opened = true
   document.addEventListener('visibilitychange', refreshVisibleCalendar)
   document.addEventListener('pointerdown', dismissMenuOutside)
   desktopMedia.addEventListener('change', updateDesktop)
-})
-onBeforeUnmount(() => {
+}
+function deactivate() {
+  active = false
+  if (menu.value) menu.value.open = false
   document.removeEventListener('visibilitychange', refreshVisibleCalendar)
   document.removeEventListener('pointerdown', dismissMenuOutside)
   desktopMedia.removeEventListener('change', updateDesktop)
+}
+onMounted(() => {
+  trackTitle()
+  activate()
 })
+onActivated(activate)
+onDeactivated(deactivate)
+onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
 </script>
 
 <template>
   <PageLayout background-variant="calendar" class="calendar-page" @keydown.esc="closeMenu">
-    <div class="calendar-layout" :class="{ 'calendar-layout-desktop': desktop }">
+    <div ref="scene" class="calendar-layout" :class="{ 'calendar-layout-desktop': desktop }">
       <img v-if="desktop" class="calendar-snowfall" :src="snowfall" alt="" />
       <MobileCalendarFlurries v-else />
       <div v-if="desktop" class="calendar-fullbleed" aria-hidden="true">
@@ -176,16 +220,16 @@ onBeforeUnmount(() => {
       </header>
       <div class="calendar-copy">
         <h1 class="calendar-heading" aria-label="Новогодний адвент ГЕРОФАРМ">
-          <img v-if="desktop" class="desktop-calendar-title" :src="desktopTitle" alt="" width="624" height="89" />
+          <img v-if="desktop" class="desktop-calendar-title" data-calendar-title :src="desktopTitle" alt="" width="624" height="89" />
           <span v-else class="mobile-calendar-title" aria-hidden="true">
-            <img class="mobile-title-first" :src="titleFirstLine" alt="" />
-            <img class="mobile-title-second" :src="titleSecondLine" alt="" />
+            <img class="mobile-title-first" data-calendar-title :src="titleFirstLine" alt="" />
+            <img class="mobile-title-second" data-calendar-title :src="titleSecondLine" alt="" />
             <img class="mobile-title-spark" :src="titleSpark" alt="" />
           </span>
           <span class="calendar-title-fallback" aria-hidden="true">Новогодний адвент</span>
         </h1>
         <p class="calendar-intro">Нажмите на окошко — и задание откроется</p>
-        <AppButton class="calendar-daily" type="button" :disabled="!dailyAssignment || calendarStore.loading" @click="dailyAssignment && openWindow(dailyAssignment.position)">
+        <AppButton class="calendar-daily" type="button" :disabled="!dailyAssignment || waitingForAssignments" @click="dailyAssignment && openWindow(dailyAssignment.position)">
           <span class="calendar-daily-label">{{ dailyLabel }}</span>
         </AppButton>
       </div>
@@ -194,7 +238,7 @@ onBeforeUnmount(() => {
         <DesignCanvas class="calendar-stage" :width="desktop ? 1440 : 393" :height="desktop ? 811 : 852" role="region" aria-label="Календарь на 25 дней" :aria-busy="calendarStore.loading || houseState === 'loading'">
           <div class="calendar-canvas" :data-house="houseState">
             <component :is="desktop ? DesktopCalendarIllustration : CalendarIllustration" :house-ref="setHouseImage" :available-days="windows.filter(window => window.available).map(window => window.day)" />
-            <AppButton v-for="window in windows" :key="window.day" class="calendar-window" :class="{ 'is-today': window.isToday, 'is-door': window.day === 25, 'is-mandatory': window.mandatory, 'is-locked': !window.available }" :style="window.bounds" type="button" :disabled="calendarStore.loading" :aria-disabled="!window.available" :aria-label="window.label" :aria-current="window.isToday ? 'date' : undefined" :title="window.label" @click="openWindow(window.day)">
+            <AppButton v-for="window in windows" :key="window.day" class="calendar-window" :class="{ 'is-today': window.isToday, 'is-door': window.day === 25, 'is-mandatory': window.mandatory, 'is-locked': !window.available }" :style="window.bounds" type="button" :disabled="waitingForAssignments" :aria-disabled="!window.available" :aria-label="window.label" :aria-current="window.isToday ? 'date' : undefined" :title="window.label" @click="openWindow(window.day)">
               <span v-if="houseState === 'fallback'" aria-hidden="true">{{ window.day }}</span>
               <template v-if="window.isToday">
                 <img class="calendar-today-outline" :src="todayOutline" alt="" width="70.3" height="61.3" />

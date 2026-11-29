@@ -3,15 +3,32 @@ import { mockBackend } from './fixture';
 test('draft and completion preserve progress and reuse the calendar on return', async ({ page }) => {
   const backend = await mockBackend(page, { genericTasks: true });
   await page.goto('/calendar'); await expect(page.locator('.calendar-window').nth(8)).toBeEnabled();
+  const canvas = await page.locator('.calendar-canvas').elementHandle();
+  await expect(page.locator('.calendar-window').nth(8)).toBeVisible();
+  const transform = await canvas!.evaluate(element => element.parentElement!.style.transform);
   await page.locator('.calendar-window').nth(8).click();
   await page.locator('textarea').fill('Мой ответ');
+  expect(await canvas!.evaluate(element => element.parentElement!.style.transform)).toBe(transform);
   await page.getByRole('button', { name: 'Сохранить черновик', exact: true }).click();
   await expect.poll(() => backend.responses[9]?.text).toBe('Мой ответ');
   await expect(page.getByRole('button', { name: 'Завершить задание', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Завершить задание', exact: true }).click();
   await expect(page.getByText('Задание выполнено!', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const monitor = document.createElement('meta');
+    monitor.id = 'return-loading-check';
+    document.head.append(monitor);
+    new MutationObserver(records => {
+      if (records.some(record => Array.from(record.addedNodes).some(node => node instanceof Element && node.matches('.screen-loader')))) {
+        monitor.dataset.loaderMounted = 'true';
+      }
+    }).observe(document.querySelector('#app')!, { childList: true, subtree: true });
+  });
   await page.getByRole('button', { name: '← Назад к календарю', exact: true }).click();
   await expect(page).toHaveURL(/\/calendar$/);
+  await expect(page.locator('.calendar-canvas')).toBeVisible();
+  expect(await canvas!.evaluate(element => element === document.querySelector('.calendar-canvas'))).toBe(true);
+  expect(await page.locator('#return-loading-check').getAttribute('data-loader-mounted')).toBeNull();
   expect(backend.calls.filter(path => path.endsWith('/prepare_advent_calendar'))).toHaveLength(1);
   expect(backend.calls.filter(path => path.endsWith('/tasks'))).toHaveLength(1);
   await page.locator('.calendar-window').nth(8).click();

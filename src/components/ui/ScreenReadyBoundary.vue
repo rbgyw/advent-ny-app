@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, onErrorCaptured, provide, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, onErrorCaptured, provide, ref, watch } from 'vue';
 import { screenReadinessKey } from '../../composables/useScreenReadiness';
 import { navigationDestination, navigationPending, navigationError, screenPending, screenError, screenBackground, screenBackgroundLayer } from '../../router/status';
 import { observeScreenResources } from '../../utils/screen-resources';
 import { reportResourceFailure } from '../../utils/resource-diagnostics';
 
-const props = defineProps<{ destination: string }>();
+const props = defineProps<{ destination: string; retainDuringNavigation?: boolean }>();
+const emit = defineEmits<{ ready: [] }>();
 const root = ref<HTMLElement>();
 const ready = ref(false);
 // Also cover a failed route import: the old page can remain mounted underneath
 // the error screen, and must stay outside keyboard navigation until recovery.
 const blocked = computed(() => !ready.value || navigationPending.value || screenPending.value || Boolean(navigationError.value || screenError.value));
+const retain = computed(() => ready.value && props.retainDuringNavigation && navigationPending.value && !navigationError.value && !screenError.value);
 let mounted = false;
 let disposed = false;
 let failed = false;
@@ -27,6 +29,11 @@ function resizeBackground() {
 }
 
 function isCurrent() { return !disposed && props.destination === navigationDestination.value; }
+function focusMain() {
+  if (!isCurrent() || document.activeElement !== document.body) return;
+  const page = root.value?.querySelector('main');
+  if (page) { page.tabIndex = -1; page.focus({ preventScroll: true }); }
+}
 function background() {
   const page = root.value?.querySelector('main');
   if (!page) return;
@@ -61,17 +68,16 @@ async function check() {
     ready.value = true;
     try { stopResources = observeScreenResources(root.value); }
     catch { reportResourceFailure('screen', 'unexpected'); }
+    window.removeEventListener('resize', resizeBackground);
     resizeObserver?.disconnect();
     backgroundObserver?.disconnect();
     screenPending.value = false;
     clearTimeout(timeout);
+    emit('ready');
     await nextTick();
     // The old screen is inert during navigation. Start reading the new page at
     // its main landmark once it is visible; let initial native dialogs keep focus.
-    if (isCurrent() && document.activeElement === document.body) {
-      const page = root.value?.querySelector('main');
-      if (page) { page.tabIndex = -1; page.focus({ preventScroll: true }); }
-    }
+    focusMain();
   } catch {
     if (attempt === version && isCurrent()) {
       reportResourceFailure('screen', 'unexpected', undefined, true);
@@ -129,11 +135,17 @@ onMounted(() => {
   }, 30_000);
   void check();
 });
+onActivated(() => {
+  if (!ready.value) { void check(); return; }
+  if (!isCurrent()) return;
+  screenPending.value = false;
+  void nextTick(focusMain);
+});
 onBeforeUnmount(() => { disposed = true; stopResources?.(); clearTimeout(timeout); cancelAnimationFrame(resizeFrame); window.removeEventListener('resize', resizeBackground); resizeObserver?.disconnect(); backgroundObserver?.disconnect(); });
 </script>
 
 <template>
-  <div ref="root" class="screen-content" :class="{ 'screen-content-pending': blocked }" :inert="blocked">
+  <div ref="root" class="screen-content" :class="{ 'screen-content-pending': blocked && !retain }" :inert="blocked">
     <slot />
   </div>
 </template>
