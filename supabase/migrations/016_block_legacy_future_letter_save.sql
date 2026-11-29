@@ -1,26 +1,25 @@
--- SWITCHOVER ONLY. Based on the production definition supplied on 2026-11-27.
+-- SWITCHOVER ONLY. Based on the production definition supplied on 2026-11-29.
 -- Refuse source drift; never overwrite a newer production implementation.
 begin;
+set local lock_timeout = '5s';
+
 do $$
 begin
     if not exists (select 1 from pg_catalog.pg_proc
         where oid = to_regprocedure('public.save_task_progress(bigint,jsonb,boolean)')
           and prosecdef and prorettype = 'jsonb'::regtype and not proretset
+          and proconfig = array['search_path=""']::text[]
           and proargnames = array['p_task_id','p_response','p_complete']::text[]
-          and md5(replace(prosrc, chr(13), '')) = 'b2b2c235dca5d716465cbf66e9bcd8ba') then
+          and md5(replace(prosrc, chr(13), '')) = 'c0244b4962497423976bc847a01a2842') then
         raise exception 'save_task_progress differs from reviewed production source; stop and compare';
     end if;
 end $$;
 
-CREATE OR REPLACE FUNCTION public.save_task_progress(
-  p_task_id bigint,
-  p_response jsonb,
-  p_complete boolean DEFAULT false
-)
-RETURNS jsonb
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO ''
+CREATE OR REPLACE FUNCTION public.save_task_progress(p_task_id bigint, p_response jsonb, p_complete boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
 AS $function$
 DECLARE
   v_user_id uuid;
@@ -31,6 +30,7 @@ DECLARE
   v_existing_response jsonb;
   v_now timestamptz := now();
 BEGIN
+
   v_user_id := (SELECT auth.uid());
 
   IF v_user_id IS NULL THEN
@@ -58,7 +58,6 @@ BEGIN
     RAISE EXCEPTION
       'Tarot task must be completed using claim_tarot_card';
   END IF;
-
 
   -- Письмо в будущее сохраняется только атомарно через отдельную RPC.
   IF EXISTS (
@@ -156,6 +155,7 @@ BEGIN
     'completed_at', v_completed_at,
     'response', p_response
   );
+
 END;
 $function$;
 

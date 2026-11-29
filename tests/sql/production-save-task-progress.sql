@@ -1,13 +1,9 @@
--- Production definition supplied by the user on 2026-11-27. Test fixture only.
-CREATE OR REPLACE FUNCTION public.save_task_progress(
-  p_task_id bigint,
-  p_response jsonb,
-  p_complete boolean DEFAULT false
-)
-RETURNS jsonb
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO ''
+-- Production definition supplied by the user on 2026-11-29. Test fixture only.
+CREATE OR REPLACE FUNCTION public.save_task_progress(p_task_id bigint, p_response jsonb, p_complete boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
 AS $function$
 DECLARE
   v_user_id uuid;
@@ -18,6 +14,7 @@ DECLARE
   v_existing_response jsonb;
   v_now timestamptz := now();
 BEGIN
+
   v_user_id := (SELECT auth.uid());
 
   IF v_user_id IS NULL THEN
@@ -135,5 +132,6 @@ BEGIN
     'completed_at', v_completed_at,
     'response', p_response
   );
+
 END;
 $function$;
