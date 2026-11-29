@@ -93,7 +93,19 @@ begin
         'attachment_id', (select id from public.attachments where task_id = 7));
     perform release_test.require(public.save_task_progress(7, answer, false) ->> 'status' = 'in_progress',
         'advanced level awaits review');
+    perform set_config('advent_test.now', '2026-12-26 12:00:01+00', true);
+    perform release_test.require(
+        (select status = 'in_progress' from public.user_tasks where task_id = 7)
+        and (select completed_at is null from public.task_responses where task_id = 7),
+        'advanced stays pending after 24 hours in the supplied schema'
+    );
     perform release_test.rejected_photo(7, answer, true, 'ожидает проверки');
+    begin
+        perform public.admin_update_task_answer(7, '{"text":"Photo reviewed"}');
+        raise exception 'Editing an unfinished answer was expected to be rejected';
+    exception when raise_exception then
+        if sqlerrm <> 'Task is not completed' then raise; end if;
+    end;
 end;
 $advanced$;
 
@@ -124,12 +136,28 @@ select release_test.require(
 reset role;
 reset request.jwt.claim.sub;
 
--- The supplied schema has no moderation RPC. A direct operator session can approve only valid, already pending responses.
+-- Isolate the trigger from table ACLs. These grants exist only in this rolled-back test.
+grant select, update (completed_at) on public.task_responses to service_role;
+set local role service_role;
+do $service_role$
+begin
+    update public.task_responses set completed_at = now()
+    where user_id = '10000000-0000-4000-8000-000000000005' and task_id = 7;
+    raise exception 'The photo guard was expected to reject service-role approval';
+exception when insufficient_privilege then
+    if sqlerrm <> 'Задание с фотографией ожидает проверки.' then raise; end if;
+end;
+$service_role$;
+reset role;
+
+-- The supplied schema has no moderation RPC. A direct operator session can approve a valid pending response.
 update public.task_responses set completed_at = now()
-where user_id = release_test.user_id(3) and task_id = 17;
+where (user_id, task_id) in ((release_test.user_id(3), 17), (release_test.user_id(5), 7));
 update public.user_tasks set status = 'completed', completed_at = now()
-where user_id = release_test.user_id(3) and task_id = 17;
+where (user_id, task_id) in ((release_test.user_id(3), 17), (release_test.user_id(5), 7));
 select release_test.require((select completed_at is not null from public.task_responses
-    where user_id = release_test.user_id(3) and task_id = 17), 'direct operator approval');
+    where user_id = release_test.user_id(3) and task_id = 17)
+    and (select status = 'completed' from public.user_tasks where user_id = release_test.user_id(5) and task_id = 7),
+    'direct owner approval updates the photo response and assignment');
 rollback;
 select 'PASS: photo submissions, malicious inputs denied, review separation, legacy edits, direct operator approval';

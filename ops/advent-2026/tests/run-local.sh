@@ -8,6 +8,8 @@ migrations=supabase/migrations
 migration_016="$migrations/016_block_legacy_future_letter_save.sql"
 migration_017="$migrations/017_advent_december_2026.sql"
 migration_018="$migrations/018_validate_advent_photo_submission.sql"
+migration_019="$migrations/019_require_gratitude_send_for_completion.sql"
+migration_020="$migrations/020_require_video_votes_for_completion.sql"
 logs=$(mktemp -d)
 cleanup() {
     if [[ -n ${container_id:-} ]]; then
@@ -133,17 +135,17 @@ SQL
     cat "$migration_017"
 } | sql
 
-guard_refuses_drift() {
+expect_migration_failure() {
     local file=$1 message=$2
     if sql < "$file" > "$logs/drift.log" 2>&1; then
-        echo "Source guard unexpectedly accepted $file" >&2
+        echo "Migration unexpectedly accepted $file" >&2
         return 1
     fi
     rg -q "$message" "$logs/drift.log"
 }
-guard_refuses_drift "$migration_016" 'differs from reviewed production source'
-guard_refuses_drift "$migration_017" 'differs from the reviewed November 29 definition'
-guard_refuses_drift "$migration_018" 'differs from the reviewed November 29 definition'
+expect_migration_failure "$migration_016" 'differs from reviewed production source'
+expect_migration_failure "$migration_017" 'differs from the reviewed November 29 definition'
+expect_migration_failure "$migration_018" 'differs from the reviewed November 29 definition'
 echo 'PASS: all three migrations refuse source drift'
 
 run_parallel_calendar_calls() {
@@ -224,7 +226,47 @@ SQL
 
 sql < "$release/verify-release.sql" > "$logs/verify.log"
 sql < "$release/production-context.sql" > "$logs/context.log"
+sql < "$release/check-photo-moderation.sql" > "$logs/photo-moderation-no-cron.log"
+rg -q 'No cron.job relation' "$logs/photo-moderation-no-cron.log"
+sql <<'SQL'
+create schema cron;
+create table cron.job (jobid integer, jobname text, schedule text, active boolean, username text, command text);
+insert into cron.job values (1, 'test-job', '* * * * *', true, 'postgres', 'select net.http_post(); -- fixture command');
+SQL
+sql < "$release/check-photo-moderation.sql" > "$logs/photo-moderation-cron.log"
+rg -q '^1\|test-job\|' "$logs/photo-moderation-cron.log"
+if rg -q 'fixture command' "$logs/photo-moderation-cron.log"; then
+    echo 'Cron audit printed the command body' >&2
+    exit 1
+fi
+
 sql < "$release/audit-specialized.sql" > "$logs/audit-no-journal.log"
+expect_migration_failure "$migration_019" 'Install and verify the gratitude send journal'
+sql < "$migration_020"
 sql < "$migrations/013_gratitude_send_journal.sql"
+sql -c 'grant execute on function public.finish_gratitude_send(uuid,text,text,text) to authenticated'
+expect_migration_failure "$migration_019" 'Client roles must not be able to record gratitude send outcomes'
+sql -c 'revoke execute on function public.finish_gratitude_send(uuid,text,text,text) from authenticated'
+sql < "$migration_019"
+sql < "$release/tests/specialized-completion.sql"
 sql < "$release/audit-specialized.sql" > "$logs/audit-with-journal.log"
-echo 'PASS: read-only SQL files execute on the production-shaped local database'
+
+sql < "$release/rollback-019.sql"
+sql -c "select release_test.require(to_regprocedure('public.require_gratitude_send_for_completion()') is null
+    and to_regprocedure('public.require_video_votes_for_completion()') is not null, '019 rollback is independent')"
+sql < "$migration_019"
+sql < "$release/rollback-020.sql"
+sql -c "select release_test.require(to_regprocedure('public.require_video_votes_for_completion()') is null
+    and to_regprocedure('public.require_gratitude_send_for_completion()') is not null, '020 rollback is independent')"
+sql -c 'grant update (liked) on public.advent_video_votes to authenticated'
+expect_migration_failure "$migration_020" 'Client roles must not be able to write the video catalog or votes directly'
+sql -c 'revoke update (liked) on public.advent_video_votes from authenticated'
+sql < "$migration_020"
+sql -c "select release_test.require(
+    not exists (select 1 from pg_proc p cross join (values ('anon'), ('authenticated')) as client(role_name)
+     where p.oid in ('public.require_gratitude_send_for_completion()'::regprocedure,
+                     'public.require_video_votes_for_completion()'::regprocedure)
+       and has_function_privilege(client.role_name, p.oid, 'EXECUTE')),
+    'new trigger functions have no client execute grants')"
+sql < "$release/verify-release.sql" > "$logs/verify-specialized.log"
+echo 'PASS: 019 and 020 preconditions and independent rollbacks; read-only SQL and Cron inventory'

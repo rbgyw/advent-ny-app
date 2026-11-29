@@ -56,7 +56,8 @@ select p.oid::regprocedure as signature, md5(replace(p.prosrc, chr(13), '')) as 
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' and p.proname in (
       'initialize_user_calendar', 'prepare_advent_calendar', 'assert_advent_video_access',
-      'guard_sport_submission', 'save_task_progress', 'submit_future_letter')
+      'guard_sport_submission', 'save_task_progress', 'submit_future_letter',
+      'require_gratitude_send_for_completion', 'require_video_votes_for_completion')
 order by p.proname, pg_get_function_identity_arguments(p.oid);
 
 select c.relname, has_table_privilege('authenticated', c.oid, 'TRUNCATE') as authenticated_truncate,
@@ -65,9 +66,11 @@ from pg_class c where c.oid in ('public.tasks'::regclass, 'public.user_tasks'::r
 
 select rolname, rolcanlogin, rolbypassrls from pg_roles where rolname in ('anon', 'authenticated');
 
-select t.tgenabled, pg_get_triggerdef(t.oid, true) as photo_trigger
+select t.tgname, t.tgenabled, pg_get_triggerdef(t.oid, true) as trigger_definition
 from pg_trigger t
-where t.tgrelid = 'public.task_responses'::regclass and t.tgname = 'guard_sport_submission';
+where t.tgrelid = 'public.task_responses'::regclass
+  and t.tgname in ('guard_sport_submission', 'require_gratitude_send_for_completion', 'require_video_votes_for_completion')
+order by t.tgname;
 
 -- Existing inconsistencies are reported without modifying progress or queue rows.
 select count(*) as completed_letters_without_queue
