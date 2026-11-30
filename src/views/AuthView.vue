@@ -26,11 +26,11 @@
       </AppHeader>
       <section class="auth-card" aria-labelledby="login-title">
           <h1 id="login-title">Вход</h1>
-          <p class="auth-intro">{{ corporateOnly ? 'Укажите корпоративную почту — мы отправим код для входа.' : 'Укажите email — мы отправим код для входа.' }}</p>
+          <p class="auth-intro">Укажите email — мы отправим код для входа.</p>
           <form @submit.prevent="handleLogin" :aria-busy="authStore.loading">
             <fieldset :disabled="authStore.loading">
               <FormField class="email-field" for-id="login-email" label="Email">
-                <input id="login-email" v-model="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" required />
+                <input id="login-email" v-model="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@example.com" required />
               </FormField>
               <p v-if="authStore.error" class="auth-error" role="alert">{{ authStore.error }}</p>
               <AppButton :loading="authStore.loading" class="auth-submit" type="submit">{{ authStore.loading ? 'Подождите...' : 'Войти' }}</AppButton>
@@ -53,9 +53,6 @@ import { useAuthStore } from '../stores/auth';
 import RegistrationForm from '../components/RegistrationForm.vue';
 import VerificationCodeForm from '../components/VerificationCodeForm.vue';
 import type { RegistrationFormData } from '../types/registration';
-import { corporateEmailRequired } from '../utils/email-policy';
-
-const corporateOnly = corporateEmailRequired();
 
 type AuthMode = 'login' | 'register';
 const route = useRoute();

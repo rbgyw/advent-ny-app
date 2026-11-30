@@ -10,7 +10,7 @@ Learn more about the recommended Project Setup and IDE Support in the [Vue Docs 
 
 ## Благодарности коллегам — задание 8
 
-Корпоративный домен управляется независимыми `VITE_ENFORCE_CORPORATE_EMAIL` (frontend) и `ENFORCE_CORPORATE_EMAIL` (Edge/Auth Hooks). Только точная строка `false` разрешает другие домены; по умолчанию режим строгий. Инвентарь проверок, ручное подключение подписанных Auth Hooks и настройки Supabase: [политика email](docs/email-domain-policy.md). OTP/JWT/RLS и лимиты отправки сохраняются; автоматического production deploy нет.
+Доменную политику Auth Hooks и `send-gratitude` определяет серверный `ENFORCE_CORPORATE_EMAIL`. Только точная строка `false` разрешает корректные адреса других доменов. Frontend проверяет формат email, регистрация и вход требуют OTP. Настройки Supabase и проверка перед деплоем описаны в [политике email](docs/email-domain-policy.md).
 
 Edge Function `send-gratitude` использует Yandex Cloud Postbox (SESv2 / AWS Signature V4). API и тексты письма сохранены; HTML и текст формируются отдельно в `supabase/functions/send-gratitude/email-template.ts`. Отправитель — Дед Мороз `<ded-moroz@geropharm-advent.ru>`, Reply-To — тот же адрес. JWT и доступ к заданию проверяются сервером; OTP Supabase Auth не изменён.
 

@@ -1,11 +1,7 @@
-import { emailError, enforceCorporateEmail } from '../../supabase/functions/_shared/email-policy.ts';
-
-export function corporateEmailRequired(): boolean {
-  return enforceCorporateEmail(import.meta.env.VITE_ENFORCE_CORPORATE_EMAIL);
-}
+import { INVALID_EMAIL_ERROR, isValidEmail } from '../../supabase/functions/_shared/email-policy.ts';
 
 export function getEmailError(value: unknown): string | null {
-  return emailError(value, corporateEmailRequired());
+  return isValidEmail(value) ? null : INVALID_EMAIL_ERROR;
 }
 
 export function assertEmailAllowed(value: unknown): void {

@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authService } from '../src/services/auth.service';
 import { supabase } from '../src/lib/supabase';
 
 vi.mock('../src/lib/supabase', () => ({ supabase: { auth: { signInWithOtp: vi.fn(), verifyOtp: vi.fn() } } }));
 beforeEach(() => vi.mocked(supabase.auth.signInWithOtp).mockResolvedValue({ data: { user: null, session: null }, error: null }));
-afterEach(() => vi.unstubAllEnvs());
 
 describe('passwordless authentication', () => {
   it('requests registration with corporate details and no password', async () => {
@@ -26,29 +25,25 @@ describe('passwordless authentication', () => {
     await authService.verifyEmailCode('Person@Geropharm.com', '123456');
     expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({ email: 'person@geropharm.com', token: '123456', type: 'email' });
   });
-  it.each([undefined, 'true', '', 'False', '0'])('rejects external email for every auth operation with policy %j', async flag => {
-    vi.stubEnv('VITE_ENFORCE_CORPORATE_EMAIL', flag);
-    await expect(authService.register('qa@example.org')).rejects.toThrow('корпоративную');
-    await expect(authService.login('qa@example.org')).rejects.toThrow('корпоративную');
-    await expect(authService.resendEmailCode('qa@example.org')).rejects.toThrow('корпоративную');
-    await expect(authService.verifyEmailCode('qa@example.org', '123456')).rejects.toThrow('корпоративную');
-    expect(supabase.auth.signInWithOtp).not.toHaveBeenCalled();
-    expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
+  it.each(['gmail.com', 'yandex.ru', 'geropharm.ru'])('uses OTP for registration, login and resend on %s', async domain => {
+    const email = `qa@${domain}`;
+    await authService.register(` QA@${domain} `);
+    await authService.login(email);
+    await authService.resendEmailCode(email);
+    await authService.verifyEmailCode(email, '123456');
+    expect(vi.mocked(supabase.auth.signInWithOtp).mock.calls).toEqual([
+      [{ email, options: { shouldCreateUser: true } }],
+      [{ email, options: { shouldCreateUser: false } }],
+      [{ email, options: { shouldCreateUser: false } }],
+    ]);
+    expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({ email, token: '123456', type: 'email' });
   });
-  it('allows external addresses for registration/login/resend/verification when disabled, without changing OTP', async () => {
-    vi.stubEnv('VITE_ENFORCE_CORPORATE_EMAIL', 'false');
-    await authService.register(' QA@Example.org ');
-    await authService.login(' QA@Example.org ');
-    await authService.resendEmailCode('qa@example.org');
-    await authService.verifyEmailCode('QA@example.org', '123456');
-    expect(supabase.auth.signInWithOtp).toHaveBeenNthCalledWith(1, { email: 'qa@example.org', options: { shouldCreateUser: true } });
-    expect(supabase.auth.signInWithOtp).toHaveBeenNthCalledWith(3, { email: 'qa@example.org', options: { shouldCreateUser: false } });
-    expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({ email: 'qa@example.org', token: '123456', type: 'email' });
-  });
-  it.each(['true', 'false'])('never sends OTP to a malformed email in mode %s', async flag => {
-    vi.stubEnv('VITE_ENFORCE_CORPORATE_EMAIL', flag);
+  it('rejects malformed email before calling Supabase Auth', async () => {
     await expect(authService.register('bad@')).rejects.toThrow('корректный');
     await expect(authService.login('bad@')).rejects.toThrow('корректный');
+    await expect(authService.resendEmailCode('bad@')).rejects.toThrow('корректный');
+    await expect(authService.verifyEmailCode('bad@', '123456')).rejects.toThrow('корректный');
     expect(supabase.auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
   });
 });

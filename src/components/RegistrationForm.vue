@@ -6,9 +6,7 @@ import AppHeader from './ui/AppHeader.vue';
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { RegistrationFormData } from '../types/registration'
-import { corporateEmailRequired, getEmailError } from '../utils/email-policy'
-
-const corporateOnly = corporateEmailRequired()
+import { getEmailError } from '../utils/email-policy'
 
 defineProps<{ loading: boolean; error: string | null }>()
 const emit = defineEmits<{ submit: [data: RegistrationFormData]; login: [] }>()
@@ -57,8 +55,8 @@ function submit() {
               <input id="register-name" v-model="fullName" autocomplete="name" placeholder="Иванов Иван Иванович" required />
             </FormField>
             <FormField class="email-field" for-id="register-email" label="Email">
-              <input id="register-email" v-model="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" aria-describedby="register-email-hint" required />
-              <p id="register-email-hint" class="auth-hint">{{ corporateOnly ? 'Укажите корпоративную почту ГЕРОФАРМ (@geropharm.com).' : 'Укажите email — на него придёт код подтверждения.' }}</p>
+              <input id="register-email" v-model="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@example.com" aria-describedby="register-email-hint" required />
+              <p id="register-email-hint" class="auth-hint">Укажите email — на него придёт код подтверждения.</p>
             </FormField>
             <FormField class="workplace-field" for-id="register-workplace" label="Площадка">
               <div class="auth-select">

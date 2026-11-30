@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import CalendarReturnButton from './ui/CalendarReturnButton.vue';
-import { corporateEmailRequired } from '../utils/email-policy';
 import { computed, ref, watch } from 'vue';
 import DecemberTaskLayout from './DecemberTaskLayout.vue';
 import PopupDialog from './PopupDialog.vue';
 import envelope from '../assets/dec-16/envelope.svg';
 import stamp from '../assets/dec-16/stamp.svg';
 import type { DecemberTaskProps } from '../types/december';
-
-const corporateOnly = corporateEmailRequired();
 
 const props = defineProps<DecemberTaskProps & { recipientEmail: string }>();
 const emit = defineEmits<{ back: []; retry: []; edit: []; submit: [body: string] }>();
@@ -47,7 +44,7 @@ const scheduledDelivery = computed(() => {
     <img class="future-envelope" :src="envelope" alt="" />
     <div class="december-copy">
       <p>Со временем многое может измениться: одни планы осуществятся, другие уступят место новым. Тем интереснее будет вспомнить, о чем вы думаете и мечтаете сейчас.</p>
-      <p>Напишите себе письмо — оно придет на подтверждённую {{ corporateOnly ? 'корпоративную почту' : 'почту' }} вашего аккаунта.</p>
+      <p>Напишите себе письмо — оно придет на подтверждённую почту вашего аккаунта.</p>
       <p>Расскажите, чем живете сейчас, за что себя благодарите и к чему хотите прийти. Может быть, это будет что-то амбициозное — то, на что вы давно не решались, или напоминание о любимом деле, для которого хочется сохранить побольше времени?</p>
       <p>В тестовом режиме отправка запланирована через 15 минут после сохранения.</p>
     </div>
@@ -57,7 +54,7 @@ const scheduledDelivery = computed(() => {
     </div>
     <form v-else class="december-stack future-form" novalidate @submit.prevent="send">
       <label class="december-field">
-        {{ corporateOnly ? 'Моя корпоративная почта' : 'Мой email' }}
+        Мой email
         <input :value="recipientEmail" type="email" autocomplete="email" readonly aria-describedby="future-email-help" />
       </label>
       <p id="future-email-help">Подтверждённая почта вашего аккаунта. Получатель выбирается автоматически.</p>

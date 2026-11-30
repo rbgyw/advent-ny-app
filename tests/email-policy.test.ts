@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { emailError, enforceCorporateEmail, isValidEmail } from '../supabase/functions/_shared/email-policy';
-import { corporateEmailRequired, getEmailError } from '../src/utils/email-policy';
+import { getEmailError } from '../src/utils/email-policy';
 import { gratitudeError } from '../src/utils/gratitude';
-
-afterEach(() => vi.unstubAllEnvs());
 
 describe('email format and corporate policy', () => {
   it.each([undefined, null, true, false, '', 'true', 'False', 'FALSE', '0', 'off', ' false ', 'yes'])('defaults to enforcement for %j', flag => {
@@ -29,12 +27,11 @@ describe('email format and corporate policy', () => {
     expect(emailError(value, true)).toContain('корпоративную');
     expect(emailError(value, false)).toBeNull();
   });
-  it.each(['true', 'false', undefined, 'invalid'])('applies frontend flag %j to task validation', flag => {
-    vi.stubEnv('VITE_ENFORCE_CORPORATE_EMAIL', flag);
-    expect(corporateEmailRequired()).toBe(flag !== 'false');
-    expect(getEmailError('qa@example.org') === null).toBe(flag === 'false');
+  it('validates syntax in the frontend for account and gratitude emails', () => {
+    expect(getEmailError('qa@example.org')).toBeNull();
+    expect(getEmailError('broken')).toContain('корректный');
     const letter = { anonymous: true, senderName: '', recipient: 'qa@example.org', message: 'Спасибо!' };
-    expect(gratitudeError(letter) === null).toBe(flag === 'false');
+    expect(gratitudeError(letter)).toBeNull();
     expect(gratitudeError({ ...letter, recipient: 'broken' })?.field).toBe('recipient');
   });
 });

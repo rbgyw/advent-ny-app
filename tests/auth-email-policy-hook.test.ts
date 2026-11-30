@@ -49,8 +49,12 @@ describe.each<Kind>(['signup', 'token'])('signed %s email policy hook', kind => 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual('claims' in body ? { claims: body.claims } : {});
   });
-  it('allows external email only with exact server false', async () => {
-    expect((await handler('false')(signed(kind, event(kind, 'qa+test@example.org')))).status).toBe(200);
+  it.each(['gmail.com', 'yandex.ru', 'geropharm.ru', 'example.org'])('accepts %s only with the server flag disabled', async domain => {
+    const body = event(kind, `qa+test@${domain}`);
+    const response = await handler('false')(signed(kind, body));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual('claims' in body ? { claims: body.claims } : {});
+    expect((await handler('true')(signed(kind, body))).status).toBe(403);
   });
   it.each(['not-an-email', 'qa@', 'qa@bad..org', 'qa@example.org\r\nBcc: evil@example.net', null])('rejects bad email with policy disabled: %j', async email => {
     expect((await handler('false')(signed(kind, event(kind, email)))).status).toBe(403);
