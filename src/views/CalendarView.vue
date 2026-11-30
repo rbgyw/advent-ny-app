@@ -17,8 +17,6 @@ import { shortCalendarDate, canOpenAssignment, calendarWindowLabel, calendarWind
 import '../assets/calendar/calendar-fonts.css'
 import completedCircle from '../assets/calendar/451730f3-8fe7-403b-be98-c03b022d0574.svg'
 import completedCheck from '../assets/calendar/e284dc00-d9d6-4583-a830-d4c8f80ee1c9.svg'
-import todayOutline from '../assets/calendar/3fa47fbb-be3a-4dbf-b56a-851ff9e456ee.svg'
-import todayBadge from '../assets/calendar/2365cce0-774a-4a72-b2a8-f3f1535ce46f.svg'
 import DesktopCalendarIllustration from '../components/DesktopCalendarIllustration.vue'
 import mobileGround from '../assets/calendar/snow-mobile.svg'
 import curtainLeft from '../assets/calendar/desktop/curtain-left.svg'
@@ -108,6 +106,7 @@ const windows = computed(() => Array.from({ length: 25 }, (_, index) => {
     label: calendarWindowLabel(day, assignment, today.value),
   }
 }))
+const todayDays = computed(() => windows.value.filter(window => window.isToday).map(window => window.day))
 const dailyAssignment = computed(() => {
   const available = calendarStore.tasks.filter(task => canOpenAssignment(task, today.value))
   return available.find(task => task.available_date === today.value)
@@ -237,13 +236,9 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
       <div class="calendar-building">
         <DesignCanvas class="calendar-stage" :width="desktop ? 1440 : 393" :height="desktop ? 811 : 852" role="region" aria-label="Календарь на 25 дней" :aria-busy="calendarStore.loading || houseState === 'loading'">
           <div class="calendar-canvas" :data-house="houseState">
-            <component :is="desktop ? DesktopCalendarIllustration : CalendarIllustration" :house-ref="setHouseImage" :available-days="windows.filter(window => window.available).map(window => window.day)" />
+            <component :is="desktop ? DesktopCalendarIllustration : CalendarIllustration" :house-ref="setHouseImage" :available-days="windows.filter(window => window.available).map(window => window.day)" :today-days="todayDays" />
             <AppButton v-for="window in windows" :key="window.day" class="calendar-window" :class="{ 'is-today': window.isToday, 'is-door': window.day === 25, 'is-mandatory': window.mandatory, 'is-locked': !window.available }" :style="window.bounds" type="button" :disabled="waitingForAssignments" :aria-disabled="!window.available" :aria-label="window.label" :aria-current="window.isToday ? 'date' : undefined" :title="window.label" @click="openWindow(window.day)">
               <span v-if="houseState === 'fallback'" aria-hidden="true">{{ window.day }}</span>
-              <template v-if="window.isToday">
-                <img class="calendar-today-outline" :src="todayOutline" alt="" width="70.3" height="61.3" />
-                <span class="calendar-today-badge"><img :src="todayBadge" alt="" width="48" height="14" />Сегодня</span>
-              </template>
               <span v-if="(window.completed || window.reviewPending) && window.mandatory" :class="window.reviewPending ? 'calendar-review' : 'calendar-completed'" aria-hidden="true">
                 <img :src="completedCircle" alt="" width="12" height="12" />
                 <img :src="completedCheck" alt="" width="6.3" height="4.8" />
@@ -357,6 +352,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
 .calendar-canvas[data-house='loading'] .calendar-window:focus { opacity: 0; pointer-events: none; }
 .calendar-canvas[data-house='fallback'] .calendar-window { background: #fff0d0; color: #68381f; border: 2px solid #dfbc7f; font: 700 23px/1 var(--font-ui); }
 .calendar-canvas[data-house='fallback'] .calendar-window.is-locked { background: #64402e; color: #fff0d0; }
+.calendar-canvas[data-house='fallback'] .calendar-window.is-today { border-color: #31553b; }
 .calendar-window:focus-visible,.calendar-daily:focus-visible,.calendar-brand-link:focus-visible,.calendar-menu summary:focus-visible,.calendar-menu-panel :focus-visible { outline:3px solid #2c624c; outline-offset:3px; }
 .calendar-review { filter: grayscale(1); opacity: .75; }
 .calendar-completed, .calendar-review { position:absolute; right:7.7px; bottom:5.9px; width:12px; height:12px; pointer-events:none; }
@@ -364,12 +360,6 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
 .calendar-layout-desktop .calendar-window.is-door .calendar-completed, .calendar-layout-desktop .calendar-window.is-door .calendar-review { bottom: 26px; }
 .calendar-completed img, .calendar-review img { position:absolute; left:0; top:0; }
 .calendar-completed img + img, .calendar-review img + img { left:2.45px; top:3px; }
-.calendar-today-outline { position:absolute; left:.27px; top:1.05px; pointer-events:none; }
-.calendar-today-badge { position:absolute; width:48px; height:14px; top:-3.3px; left:11.9px; color:#fff8e1; font-size:9px; line-height:14px; font-weight:700; text-align:center; isolation:isolate; z-index:1; }
-.calendar-today-badge img { position:absolute; inset:0; z-index:-1; }
-.is-door .calendar-today-outline { display:none; }
-.is-door.is-today { box-shadow:inset 0 0 0 2px #315d44; }
-.is-door .calendar-today-badge { left:26px; }
 .calendar-notice { position:absolute; z-index:4; top:244px; left:38px; width:317px; box-sizing:border-box; padding:18px; border:1px solid #e3c58d; border-radius:16px; color:#68381f; background:#fff4e5f5; box-shadow:0 8px 28px #4d1c0c33; text-align:center; font-size:13px; line-height:20px; }
 .calendar-notice button { min-height:44px; padding:8px 14px; margin-top:12px; border:0; border-radius:12px; background:var(--color-action); color:#fff3dd; font:600 12px/18px 'Advent Inter',sans-serif; cursor:pointer; }
 .calendar-auth-error { top:354px; }
@@ -504,7 +494,5 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
   height: 6px;
   background: #faf7ee;
 }
-.calendar-layout-desktop .calendar-today-outline { width:100%; height:100%; left:0; top:0; }
-.calendar-layout-desktop .calendar-today-badge { left:calc(50% - 24px); }
 .calendar-layout-desktop .calendar-notice { left:560px; }
 </style>

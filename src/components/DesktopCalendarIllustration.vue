@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { VNodeRef } from 'vue';
+import CalendarTodayMarker from './CalendarTodayMarker.vue';
 import house from '../assets/calendar/desktop/house.svg';
 import foreground from '../assets/calendar/desktop/house-foreground.svg';
 import normal from '../assets/calendar/desktop/window.svg';
@@ -8,7 +9,8 @@ import tall from '../assets/calendar/desktop/window-tall.svg';
 import tallRequired from '../assets/calendar/desktop/window-tall-required.svg';
 import bow from '../assets/calendar/40962ceb-81dc-4a6b-877f-8504f8ce54f6.webp';
 import { calendarDesktopWindowBounds, isMandatoryCalendarDay } from '../utils/calendar';
-defineProps<{ availableDays: number[]; houseRef: VNodeRef }>();
+defineProps<{ availableDays: number[]; todayDays: number[]; houseRef: VNodeRef }>();
+const doorGlass = 'M220.071 591.851V503.853C220.071 485.724 239.531 471.027 263.536 471.027C287.542 471.027 307.002 485.724 307.002 503.853V591.851Z';
 // Match each mask to the exact glass contour in its source SVG, including the
 // different arch and sill geometry of mandatory and ground-floor windows.
 const windowArt = [
@@ -30,10 +32,12 @@ const windows = Array.from({ length: 24 }, (_, i) => {
       <img :src="art.image" :data-name="isMandatoryCalendarDay(day) ? 'window-ornament' : undefined" alt="" />
       <p>{{ day }}</p>
       <svg v-if="!availableDays.includes(day)" class="desktop-window-shade" :viewBox="art.viewBox"><path :d="art.glass" /></svg>
+      <CalendarTodayMarker v-if="todayDays.includes(day)" :day="day" :view-box="art.viewBox" :contour="art.glass" style="inset:-.5px" />
     </div>
     <svg v-if="!availableDays.includes(25)" class="desktop-door-shade" viewBox="0 0 524 627" width="524" height="627">
-      <path d="M220.071 591.851V503.853C220.071 485.724 239.531 471.027 263.536 471.027C287.542 471.027 307.002 485.724 307.002 503.853V591.851Z" />
+      <path :d="doorGlass" />
     </svg>
+    <CalendarTodayMarker v-if="todayDays.includes(25)" :day="25" class="desktop-door-today" view-box="220.071 471.027 86.931 120.824" :contour="doorGlass" />
     <img class="desktop-house-foreground" :src="foreground" alt="" width="524" height="627" />
     <img class="desktop-house-bow" :src="bow" alt="" width="134" height="134" />
   </div>
@@ -50,4 +54,5 @@ const windows = Array.from({ length: 24 }, (_, i) => {
 .desktop-window[data-mandatory=true] p { color:#fff8e1; }
 .desktop-window-shade { fill:rgb(82 42 22 / .6); }
 .desktop-door-shade { position:absolute; left:454px; top:162px; fill:rgb(82 42 22 / .6); }
+.desktop-door-today { inset:auto; left:674.071px; top:633.027px; width:86.931px; height:120.824px; }
 </style>
