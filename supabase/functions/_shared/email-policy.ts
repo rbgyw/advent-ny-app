@@ -1,4 +1,5 @@
 export const CORPORATE_EMAIL_DOMAIN = 'geropharm.com';
+export const INVALID_EMAIL_ERROR = 'Укажите корректный email-адрес.';
 
 /** Fail closed: only the exact environment string "false" disables the policy. */
 export function enforceCorporateEmail(value: unknown): boolean {
@@ -25,7 +26,7 @@ export function isValidEmail(value: unknown): value is string {
 }
 
 export function emailError(value: unknown, corporateOnly = true): string | null {
-  if (!isValidEmail(value)) return 'Укажите корректный email-адрес.';
+  if (!isValidEmail(value)) return INVALID_EMAIL_ERROR;
   if (corporateOnly && normalizeEmail(value).split('@')[1] !== CORPORATE_EMAIL_DOMAIN)
     return 'Укажите корпоративную почту @geropharm.com.';
   return null;

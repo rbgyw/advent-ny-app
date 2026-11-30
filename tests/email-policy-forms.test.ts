@@ -1,11 +1,10 @@
 import { mount } from '@vue/test-utils';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RegistrationForm from '../src/components/RegistrationForm.vue';
 import SixteenthTaskScreen from '../src/components/SixteenthTaskScreen.vue';
 import EighthTaskScreen from '../src/components/EighthTaskScreen.vue';
 import { assignment } from './fixtures';
 
-afterEach(() => vi.unstubAllEnvs());
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Live networking forbidden'); }));
@@ -14,29 +13,29 @@ const popup = { template: '<div><slot /></div>', methods: { showModal() {}, clos
 const global = { stubs: { RouterLink: { template: '<a><slot /></a>' }, PopupDialog: popup } };
 const props = { assignment: assignment(), day: 16, total: 25, loading: false, saving: false, error: null, saveError: null };
 
-describe.each(['true', 'false'])('forms with corporate policy %s', flag => {
-  beforeEach(() => vi.stubEnv('VITE_ENFORCE_CORPORATE_EMAIL', flag));
-  it('applies policy in registration while requiring details and valid syntax', async () => {
+describe('email forms', () => {
+  it('requires registration details and a valid email address', async () => {
     const view = mount(RegistrationForm, { props: { loading: false, error: null }, global });
     await view.get('#register-name').setValue('Тестовый пользователь');
     await view.get('#register-workplace').setValue('Другое');
-    await view.get('#register-consent').setValue(true);
     await view.get('#register-email').setValue('qa@example.org');
     await view.get('form').trigger('submit');
-    expect(Boolean(view.emitted('submit'))).toBe(flag === 'false');
-    if (flag === 'true') expect(view.get('[role=alert]').text()).toContain('корпоративную');
-    await view.get('#register-email').setValue('invalid@');
-    const count = view.emitted('submit')?.length ?? 0;
+    expect(view.emitted('submit')).toBeUndefined();
+    expect(view.get('[role=alert]').text()).toContain('подтвердите согласие');
+    await view.get('#register-consent').setValue(true);
     await view.get('form').trigger('submit');
-    expect(view.emitted('submit')?.length ?? 0).toBe(count);
+    expect(view.emitted('submit')).toHaveLength(1);
+    await view.get('#register-email').setValue('invalid@');
+    await view.get('form').trigger('submit');
+    expect(view.emitted('submit')).toHaveLength(1);
     expect(view.get('[role=alert]').text()).toContain('корректный');
   });
   it('uses the confirmed account recipient and sends only the letter body', async () => {
-    const recipientEmail = flag === 'true' ? 'account@geropharm.com' : 'qa@example.org';
+    const recipientEmail = 'qa@example.org';
     const view = mount(SixteenthTaskScreen, { props: { ...props, recipientEmail }, global });
     expect(view.get<HTMLInputElement>('input[type=email]').element.value).toBe(recipientEmail);
     expect(view.get('input[type=email]').attributes()).toHaveProperty('readonly');
-    expect(view.text()).toContain(flag === 'true' ? 'Моя корпоративная почта' : 'Мой email');
+    expect(view.text()).toContain('Мой email');
     await view.get('textarea').setValue('Письмо в будущее');
     await view.get('form').trigger('submit');
     expect(view.emitted('submit')).toEqual([['Письмо в будущее']]);
@@ -46,14 +45,14 @@ describe.each(['true', 'false'])('forms with corporate policy %s', flag => {
     expect(view.emitted('submit')).toHaveLength(1);
     expect(view.get('[role=alert]').text()).toContain('Подтвердите почту');
   });
-  it('applies policy to gratitude without sending a real email', async () => {
+  it('passes a syntactically valid gratitude recipient to the server', async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     const view = mount(EighthTaskScreen, { props: { ...props, day: 8, send }, global });
     await view.get('#gratitude-sender').setValue('Тестовый автор');
     await view.get('#gratitude-recipient').setValue('qa@example.org');
     await view.get('#gratitude-message').setValue('Спасибо!');
     await view.get('form').trigger('submit');
-    expect(send).toHaveBeenCalledTimes(flag === 'false' ? 1 : 0);
-    if (flag === 'false') expect(send).toHaveBeenCalledWith({ anonymous: false, senderName: 'Тестовый автор', recipient: 'qa@example.org', message: 'Спасибо!' }, expect.any(String));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith({ anonymous: false, senderName: 'Тестовый автор', recipient: 'qa@example.org', message: 'Спасибо!' }, expect.any(String));
   });
 });
