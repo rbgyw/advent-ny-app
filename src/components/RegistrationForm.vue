@@ -6,7 +6,7 @@ import AppHeader from './ui/AppHeader.vue';
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { RegistrationFormData } from '../types/registration'
-import { getEmailError } from '../utils/email-policy'
+import { getAuthEmailError } from '../utils/email-policy'
 
 defineProps<{ loading: boolean; error: string | null }>()
 const emit = defineEmits<{ submit: [data: RegistrationFormData]; login: [] }>()
@@ -27,7 +27,7 @@ function submit() {
     validationError.value = 'Заполните все поля и подтвердите согласие.'
     return
   }
-  const emailError = getEmailError(email.value)
+  const emailError = getAuthEmailError(email.value)
   if (emailError) {
     validationError.value = emailError
     return

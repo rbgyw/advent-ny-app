@@ -3,12 +3,13 @@ import { mockBackend, userId } from './fixture';
 
 // These browser scenarios intercept all Supabase Auth and mail requests.
 const externalEmail = 'qa@example.org';
+const exceptionEmail = 'toma.ttora@gmail.com';
+const policyMessage = 'Для участия в адвент-календаре необходимо использовать корпоративную почту @geropharm.com';
 
-for (const domain of ['gmail.com', 'yandex.ru', 'geropharm.ru']) {
-  test.describe(domain, () => {
+for (const email of ['qa@geropharm.com', exceptionEmail]) {
+  test.describe(email, () => {
     for (const mode of ['login', 'register'] as const) {
       test(`${mode} requires and verifies an email OTP`, async ({ page }) => {
-        const email = `qa@${domain}`;
         const user = { id: userId, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} };
         await mockBackend(page, { authenticated: false });
         const otp: Record<string, unknown>[] = [];
@@ -29,7 +30,7 @@ for (const domain of ['gmail.com', 'yandex.ru', 'geropharm.ru']) {
           await page.locator('#register-workplace').selectOption('Другое');
           await page.locator('#register-consent').check();
         }
-        await page.getByLabel('Email', { exact: true }).fill(email);
+        await page.getByLabel('Корпоративная почта', { exact: true }).fill(email);
         await page.getByRole('button', { name: mode === 'register' ? 'Зарегистрироваться' : 'Войти', exact: true }).click();
         await expect(page.locator('#verification-digit-0')).toBeVisible();
         await expect(page).toHaveURL(/\/auth\?mode=/);
@@ -46,9 +47,49 @@ for (const domain of ['gmail.com', 'yandex.ru', 'geropharm.ru']) {
   });
 }
 
+test('blocks email login and a pending OTP for a prohibited address', async ({ page }) => {
+  const backend = await mockBackend(page, { authenticated: false });
+  await page.goto('/auth');
+  await page.getByLabel('Корпоративная почта').fill('qa@gmail.com');
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText(policyMessage);
+
+  await page.evaluate(() => sessionStorage.setItem('advent.pending-confirmation-email', 'qa@gmail.com'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Отправить код повторно' }).click();
+  await expect(page.getByRole('alert')).toHaveText(policyMessage);
+  await page.locator('#verification-digit-0').fill('123456');
+  await page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText(policyMessage);
+  expect(backend.calls).not.toContain('/auth/v1/otp');
+  expect(backend.calls).not.toContain('/auth/v1/verify');
+});
+
+test('rejects a restored account when Supabase reports a prohibited address', async ({ page }) => {
+  const backend = await mockBackend(page);
+  await page.route('**/auth/v1/user', route => route.fulfill({ json: { id: userId, email: 'qa@gmail.com' } }));
+  await page.goto('/calendar');
+  await expect(page).toHaveURL('/auth?redirect=/calendar');
+  await expect(page.getByRole('alert')).toHaveText(policyMessage);
+  expect(backend.calls).not.toContain('/rest/v1/user_tasks');
+});
+
+test('leaves the calendar if the active Auth session changes to a prohibited account', async ({ page }) => {
+  await mockBackend(page);
+  await page.goto('/calendar');
+  await expect(page.getByRole('heading', { name: 'Новогодний адвент' })).toBeVisible();
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel('sb-127-auth-token');
+    channel.postMessage({ event: 'TOKEN_REFRESHED', session: { user: { email: 'qa@gmail.com' } } });
+    channel.close();
+  });
+  await expect(page).toHaveURL('/auth?redirect=/calendar');
+  await expect(page.getByRole('alert')).toHaveText(policyMessage);
+});
+
 test('future letter uses only the confirmed account address and atomic RPC', async ({ page }) => {
   const backend = await mockBackend(page);
-  const accountEmail = externalEmail;
+  const accountEmail = exceptionEmail;
   const due = '2026-11-27T12:15:00Z';
   const metadata = { letter_id: 'letter-1', deliver_on: due, scheduled: true };
   const submissions: Record<string, unknown>[] = [];
