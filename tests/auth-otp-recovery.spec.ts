@@ -82,8 +82,10 @@ test('registers and verifies the delivered code when the server closes a success
     await enterCode(page).click();
     await expect(firstDigit(page)).toBeVisible();
     await expect(page.getByText('Если письмо уже пришло, введите код подтверждения из него.')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
     await page.reload();
     await expect(firstDigit(page)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(countdown(page)).toBeDisabled();
     await firstDigit(page).fill(code);
     await confirm(page).click();
