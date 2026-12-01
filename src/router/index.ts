@@ -98,6 +98,9 @@ router.beforeEach(async (to) => {
 
   if (!watchingAuth) {
     watchingAuth = true
+    window.addEventListener('online', () => {
+      if (authStore.sessionUnavailable) void authStore.initialize()
+    })
     watch(() => authStore.isAuthenticated, authenticated => {
       const current = router.currentRoute.value
       if (!authenticated && current.meta.requiresAuth) {
@@ -107,7 +110,7 @@ router.beforeEach(async (to) => {
   }
 
   // Дожидаемся восстановления сессии
-  if (!authStore.initialized) {
+  if (!authStore.initialized || (to.meta.requiresAuth && authStore.sessionUnavailable)) {
     await authStore.initialize()
   }
 

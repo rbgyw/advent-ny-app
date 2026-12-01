@@ -2,7 +2,7 @@
 import AppButton from './ui/AppButton.vue';
 import PageLayout from './ui/PageLayout.vue';
 import AppHeader from './ui/AppHeader.vue';
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import brand from '../assets/verification/0-imgBrandWordmark.svg'
 import back from '../assets/verification/0-imgIconBack.svg'
 import card from '../assets/verification/0-imgVector.svg'
@@ -24,19 +24,21 @@ const props = defineProps<{
   error: string | null
   invalidCode: boolean
   resendSucceeded: number
+  remaining: number
+  verifyRemaining: number
+  sent: boolean
+  backLabel: string
 }>()
 const emit = defineEmits<{ submit: [code: string]; resend: []; back: []; edit: [] }>()
 const digits = ref<string[]>(Array(6).fill(''))
 const inputs = ref<HTMLInputElement[]>([])
 const localError = ref('')
-const remaining = ref(0)
 const message = computed(() => localError.value || props.error)
 const invalid = computed(() => Boolean(localError.value) || props.invalidCode)
 const busy = computed(() => props.loading || props.resending)
 const cells = computed(() => invalid.value
   ? [errorCell1, errorCell1, errorCell2, errorCell3, errorCell3, errorCell4]
   : [cell1, cell1, cell2, cell3, cell3, cell4])
-let timer: ReturnType<typeof setInterval> | undefined
 
 function cssUrl(value: string | undefined) { return `url("${value}")` }
 
@@ -85,7 +87,7 @@ function onPaste(event: ClipboardEvent, index: number) {
   distribute(event.clipboardData?.getData('text') ?? '', index)
 }
 function submit() {
-  if (busy.value) return
+  if (busy.value || props.verifyRemaining) return
   const missing = digits.value.findIndex(digit => !digit)
   if (missing !== -1) {
     localError.value = 'Введите все 6 цифр кода.'
@@ -98,29 +100,25 @@ function submit() {
 watch(() => props.resendSucceeded, () => {
   digits.value = Array(6).fill('')
   localError.value = ''
-  remaining.value = 60
-  clearInterval(timer)
-  timer = setInterval(() => {
-    remaining.value = Math.max(0, remaining.value - 1)
-    if (!remaining.value) clearInterval(timer)
-  }, 1000)
   void nextTick(() => focus(0))
 })
-onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
   <PageLayout background-variant="warm" class="auth-page verification-page">
     <div class="auth-layout">
       <AppHeader class="auth-header verification-header">
-        <AppButton class="auth-back verification-back" type="button" aria-label="Вернуться ко входу" :disabled="busy" @click="emit('back')">
+        <AppButton class="auth-back verification-back" type="button" :aria-label="backLabel" :disabled="busy" @click="emit('back')">
           <img :src="back" alt="" data-figma-node="39:39" />
         </AppButton>
         <img class="verification-brand" :src="brand" alt="ГЕРОФАРМ" data-figma-node="39:14" />
       </AppHeader>
       <section class="auth-card verification-card" :class="{ 'has-message': message }" :style="{ backgroundImage: cssUrl(message ? errorCard : card) }" aria-labelledby="verification-title">
         <h1 id="verification-title">Подтвердите вход</h1>
-        <p id="verification-description" class="auth-intro verification-intro">Код подтверждения отправлен<br class="verification-line-break" /> на вашу почту.</p>
+        <p id="verification-description" class="auth-intro verification-intro">
+          <template v-if="sent">Код подтверждения отправлен<br class="verification-line-break" /> на вашу почту.</template>
+          <template v-else>Если письмо уже пришло, введите код подтверждения из него.</template>
+        </p>
         <form :aria-busy="busy" novalidate @submit.prevent="submit">
           <fieldset :disabled="busy">
             <legend class="verification-label">Код подтверждения</legend>
@@ -142,13 +140,13 @@ onUnmounted(() => clearInterval(timer))
               </div>
             </div>
             <p v-if="message" id="verification-error" class="verification-error" role="alert">{{ message }}</p>
-            <AppButton class="auth-submit verification-submit" type="submit">{{ loading ? 'Проверяем…' : 'Подтвердить' }}</AppButton>
+            <AppButton class="auth-submit verification-submit" type="submit" :disabled="verifyRemaining > 0">{{ loading ? 'Проверяем…' : verifyRemaining ? `Повторить через ${verifyRemaining} с` : 'Подтвердить' }}</AppButton>
           </fieldset>
         </form>
         <AppButton class="verification-resend" :style="{ '--underline': cssUrl(underline) }" type="button" :disabled="busy || remaining > 0" @click="emit('resend')">
           {{ resending ? 'Отправляем…' : remaining ? `Отправить повторно через ${remaining} с` : 'Отправить код повторно' }}
         </AppButton>
-        <p class="verification-status" role="status">{{ remaining ? 'Новый код отправлен на вашу почту.' : '' }}</p>
+        <p class="verification-status" role="status">{{ resendSucceeded && remaining && sent && !error ? 'Новый код отправлен на вашу почту.' : '' }}</p>
       </section>
     </div>
   </PageLayout>

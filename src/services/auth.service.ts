@@ -4,6 +4,10 @@ import type { RegistrationDetails } from "../types/registration";
 import { requireAuthEmail } from '../utils/email-policy';
 
 export const authService = {
+  async waitForInitialization() {
+    await supabase.auth.initialize();
+  },
+
   async getCurrentUser() {
     return supabase.auth.getUser();
   },

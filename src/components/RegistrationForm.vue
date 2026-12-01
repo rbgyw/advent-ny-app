@@ -8,12 +8,11 @@ import { RouterLink } from 'vue-router'
 import type { RegistrationFormData } from '../types/registration'
 import { getAuthEmailError } from '../utils/email-policy'
 
-defineProps<{ loading: boolean; error: string | null }>()
-const emit = defineEmits<{ submit: [data: RegistrationFormData]; login: [] }>()
-const fullName = ref('')
-const email = ref('')
-const workplace = ref('')
-const consent = ref(false)
+defineProps<{ loading: boolean; error: string | null; canEnterCode?: boolean; remaining?: number }>()
+const emit = defineEmits<{ submit: [data: RegistrationFormData]; login: []; code: [] }>()
+const draft = defineModel<RegistrationFormData>('draft', {
+  default: () => ({ email: '', fullName: '', workplace: '', consent: false }),
+})
 const validationError = ref('')
 const workplaces = [
   'Завод в Пушкине', 'Завод в Оболенске', 'R&D Стрельна', 'R&D Кирочная',
@@ -23,18 +22,18 @@ const workplaces = [
 
 function submit() {
   validationError.value = ''
-  if (!fullName.value.trim() || !workplace.value || !consent.value) {
+  if (!draft.value.fullName.trim() || !draft.value.workplace || !draft.value.consent) {
     validationError.value = 'Заполните все поля и подтвердите согласие.'
     return
   }
-  const emailError = getAuthEmailError(email.value)
+  const emailError = getAuthEmailError(draft.value.email)
   if (emailError) {
     validationError.value = emailError
     return
   }
   emit('submit', {
-    email: email.value.trim().toLowerCase(),
-    fullName: fullName.value.trim(), workplace: workplace.value, consent: true,
+    email: draft.value.email.trim().toLowerCase(),
+    fullName: draft.value.fullName.trim(), workplace: draft.value.workplace, consent: true,
   })
 }
 </script>
@@ -52,15 +51,15 @@ function submit() {
         <form @submit.prevent="submit" @input="validationError = ''" :aria-busy="loading">
           <fieldset :disabled="loading">
             <FormField class="name-field" for-id="register-name" label="ФИО">
-              <input id="register-name" v-model="fullName" autocomplete="name" placeholder="Иванов Иван Иванович" required />
+              <input id="register-name" v-model="draft.fullName" autocomplete="name" placeholder="Иванов Иван Иванович" required />
             </FormField>
             <FormField class="email-field" for-id="register-email" label="Корпоративная почта">
-              <input id="register-email" v-model="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" aria-describedby="register-email-hint" required />
+              <input id="register-email" v-model="draft.email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" aria-describedby="register-email-hint" required />
               <p id="register-email-hint" class="auth-hint">Укажите корпоративную почту — на неё придёт код подтверждения.</p>
             </FormField>
             <FormField class="workplace-field" for-id="register-workplace" label="Площадка">
               <div class="auth-select">
-                <select id="register-workplace" v-model="workplace" :class="{ placeholder: !workplace }" required>
+                <select id="register-workplace" v-model="draft.workplace" :class="{ placeholder: !draft.workplace }" required>
                   <option value="" disabled>Выберите свою площадку</option>
                   <option v-for="item in workplaces" :key="item" :value="item">{{ item }}</option>
                 </select>
@@ -68,13 +67,14 @@ function submit() {
             </FormField>
             <div class="auth-consent">
               <label class="auth-consent-label" for="register-consent">
-                <input id="register-consent" v-model="consent" type="checkbox" :aria-describedby="!consent ? 'register-consent-hint' : undefined" required />
+                <input id="register-consent" v-model="draft.consent" type="checkbox" :aria-describedby="!draft.consent ? 'register-consent-hint' : undefined" required />
                 <span>Я даю свое согласие на обработку персональных данных для того, чтобы организаторы адвент-календаря могли связаться со мной для получения подарка</span>
               </label>
-              <p v-if="!consent" id="register-consent-hint" class="auth-consent-hint">Для регистрации необходимо ваше согласие.</p>
+              <p v-if="!draft.consent" id="register-consent-hint" class="auth-consent-hint">Для регистрации необходимо ваше согласие.</p>
             </div>
             <p v-if="validationError || error" class="auth-error" role="alert">{{ validationError || error }}</p>
-            <AppButton :loading="loading" class="auth-submit" type="submit">{{ loading ? 'Подождите...' : 'Зарегистрироваться' }}</AppButton>
+            <AppButton :loading="loading" class="auth-submit" type="submit" :disabled="Boolean(remaining)">{{ loading ? 'Подождите...' : remaining ? `Отправить повторно через ${remaining} с` : 'Зарегистрироваться' }}</AppButton>
+            <AppButton v-if="canEnterCode" class="auth-enter-code" type="button" @click="emit('code')">Уже получили код? Ввести код</AppButton>
           </fieldset>
         </form>
       </section>

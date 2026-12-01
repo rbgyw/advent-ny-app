@@ -31,6 +31,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .auth-submit:hover { background: var(--color-action-hover); }
 .auth-error { margin: 16px 0 0; color: var(--color-action); font-size: 13px; overflow-wrap: anywhere; }
 .auth-login { display: block; margin: 16px auto 0; padding: 6px; border: 0; background: transparent; color: #fff5df; font: inherit; text-decoration: underline; cursor: pointer; }
+.auth-enter-code { display: block; margin: 12px auto 0; min-height: 44px; padding: 6px; border: 0; background: transparent; color: var(--color-action); font: inherit; text-decoration: underline; cursor: pointer; }
 input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #a95032; outline-offset: 3px; }
 fieldset:disabled { opacity: .65; }
 fieldset:disabled input, fieldset:disabled select, fieldset:disabled button { cursor: wait; }
