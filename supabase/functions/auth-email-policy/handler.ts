@@ -58,7 +58,11 @@ export function createAuthEmailPolicyHandler(env: Env) {
     if (!record(identity)) return fail('Invalid hook identity', 400);
     if (tokenHook && (typeof event.user_id !== 'string' || identity.sub !== event.user_id))
       return fail('Invalid hook identity', 400);
-    const error = emailError(identity.email, enforceCorporateEmail(env('ENFORCE_CORPORATE_EMAIL')));
+    const error = emailError(
+      identity.email,
+      enforceCorporateEmail(env('ENFORCE_CORPORATE_EMAIL')),
+      env('ALLOWED_EMAIL_EXCEPTIONS'),
+    );
     if (error) return fail(error, 403);
     // Preserve Auth's claims verbatim: no JWTs, roles or sessions are issued here.
     return reply(tokenHook ? { claims: identity } : {});

@@ -6,6 +6,7 @@ import { createAuthEmailPolicyHandler } from '../supabase/functions/auth-email-p
 const userId = '10000000-0000-4000-8000-000000000001';
 const signupKey = Buffer.alloc(32, 17).toString('base64');
 const tokenKey = Buffer.alloc(32, 29).toString('base64');
+const emailExceptions = { ALLOWED_EMAIL_EXCEPTIONS: 'backup@example.net, QA@Example.org , , example.org' };
 type Kind = 'signup' | 'token';
 function event(kind: Kind, email: unknown = 'qa@geropharm.com') {
   return kind === 'signup' ? { metadata: { name: 'before-user-created' }, user: { id: userId, email } }
@@ -37,8 +38,11 @@ function handler(flag?: string, extra: Record<string, string | undefined> = {}) 
 beforeEach(() => vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Live networking forbidden'); })));
 
 describe.each<Kind>(['signup', 'token'])('signed %s email policy hook', kind => {
-  it.each([undefined, 'true', '', 'False', '0', ' false '])('denies external email for %j even with client/body flags false', async flag => {
-    const body = { ...event(kind, 'qa@example.org'), ENFORCE_CORPORATE_EMAIL: 'false', VITE_ENFORCE_CORPORATE_EMAIL: 'false' };
+  it.each([undefined, 'true', '', 'False', '0', ' false '])('denies external email for %j regardless of request policy fields', async flag => {
+    const body = {
+      ...event(kind, 'qa@example.org'), ENFORCE_CORPORATE_EMAIL: 'false',
+      VITE_ENFORCE_CORPORATE_EMAIL: 'false', ALLOWED_EMAIL_EXCEPTIONS: 'qa@example.org',
+    };
     const response = await handler(flag, { VITE_ENFORCE_CORPORATE_EMAIL: 'false' })(signed(kind, body));
     expect(response.status).toBe(403);
     expect((await response.json()).error.message).toContain('корпоративную');
@@ -48,6 +52,21 @@ describe.each<Kind>(['signup', 'token'])('signed %s email policy hook', kind => 
     const response = await handler(flag)(signed(kind, body));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual('claims' in body ? { claims: body.claims } : {});
+  });
+  it.each(['backup@example.net', ' qA@EXAMPLE.ORG '])('allows the configured external email %j', async email => {
+    const body = event(kind, email);
+    const response = await handler('true', emailExceptions)(signed(kind, body));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual('claims' in body ? { claims: body.claims } : {});
+  });
+  it.each(['other@example.org', 'xqa@example.org', 'qa@example.org.example.net', 'example.org'])('denies unlisted or invalid email %j', async email => {
+    const response = await handler('true', emailExceptions)(signed(kind, event(kind, email)));
+    expect(response.status).toBe(403);
+  });
+  it('requires a signature for an email exception', async () => {
+    const request = signed(kind, event(kind, 'qa@example.org'));
+    request.headers.delete('webhook-signature');
+    expect((await handler('true', emailExceptions)(request)).status).toBe(401);
   });
   it.each(['gmail.com', 'yandex.ru', 'geropharm.ru', 'example.org'])('accepts %s only with the server flag disabled', async domain => {
     const body = event(kind, `qa+test@${domain}`);
@@ -79,6 +98,16 @@ describe.each<Kind>(['signup', 'token'])('signed %s email policy hook', kind => 
     expect((await handler('false', { [secretName]: 'whsec_' })(signed(kind))).status).toBe(503);
     expect((await handler('false', { [secretName]: `whsec_${Buffer.alloc(31).toString('base64')}` })(signed(kind))).status).toBe(503);
   });
+});
+
+it('applies email exceptions on token refresh and preserves the original claims', async () => {
+  const run = handler('true', emailExceptions);
+  const allowed = { ...event('token', 'qa@example.org'), authentication_method: 'token_refresh' };
+  const denied = { ...event('token', 'other@example.org'), authentication_method: 'token_refresh' };
+  const response = await run(signed('token', allowed));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ claims: allowed.claims });
+  expect((await run(signed('token', denied))).status).toBe(403);
 });
 
 it('never changes Auth claims, including role, OTP method and session identity', async () => {
