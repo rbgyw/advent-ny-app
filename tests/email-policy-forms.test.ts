@@ -24,6 +24,10 @@ describe('email forms', () => {
     expect(view.get('[role=alert]').text()).toContain('подтвердите согласие');
     await view.get('#register-consent').setValue(true);
     await view.get('form').trigger('submit');
+    expect(view.emitted('submit')).toBeUndefined();
+    expect(view.get('[role=alert]').text()).toBe('Для участия в адвент-календаре необходимо использовать корпоративную почту @geropharm.com');
+    await view.get('#register-email').setValue('qa@geropharm.com');
+    await view.get('form').trigger('submit');
     expect(view.emitted('submit')).toHaveLength(1);
     await view.get('#register-email').setValue('invalid@');
     await view.get('form').trigger('submit');

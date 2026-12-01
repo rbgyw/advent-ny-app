@@ -25,18 +25,32 @@ describe('passwordless authentication', () => {
     await authService.verifyEmailCode('Person@Geropharm.com', '123456');
     expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({ email: 'person@geropharm.com', token: '123456', type: 'email' });
   });
-  it.each(['gmail.com', 'yandex.ru', 'geropharm.ru'])('uses OTP for registration, login and resend on %s', async domain => {
-    const email = `qa@${domain}`;
-    await authService.register(` QA@${domain} `);
-    await authService.login(email);
-    await authService.resendEmailCode(email);
-    await authService.verifyEmailCode(email, '123456');
+  it.each([
+    [' QA+Advent@GEROPHARM.COM ', 'qa+advent@geropharm.com'],
+    [' TOMA.TTORA@GMAIL.COM ', 'toma.ttora@gmail.com'],
+  ])('normalizes eligible address %j across all OTP operations', async (input, email) => {
+    await authService.register(input);
+    await authService.login(input);
+    await authService.resendEmailCode(input);
+    await authService.verifyEmailCode(input, '123456');
     expect(vi.mocked(supabase.auth.signInWithOtp).mock.calls).toEqual([
       [{ email, options: { shouldCreateUser: true } }],
       [{ email, options: { shouldCreateUser: false } }],
       [{ email, options: { shouldCreateUser: false } }],
     ]);
     expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({ email, token: '123456', type: 'email' });
+  });
+  it.each([
+    'qa@gmail.com', 'toma.ttora+advent@gmail.com', 'toma.ttora@gmail.com.example.org',
+    'qa@geropharm.com.example.org', 'qa@sub.geropharm.com', 'qa@geropharm.ru',
+  ])('blocks ineligible address %s before calling Supabase Auth', async email => {
+    const message = 'Для участия в адвент-календаре необходимо использовать корпоративную почту @geropharm.com';
+    await expect(authService.register(email)).rejects.toThrow(message);
+    await expect(authService.login(email)).rejects.toThrow(message);
+    await expect(authService.resendEmailCode(email)).rejects.toThrow(message);
+    await expect(authService.verifyEmailCode(email, '123456')).rejects.toThrow(message);
+    expect(supabase.auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
   });
   it('rejects malformed email before calling Supabase Auth', async () => {
     await expect(authService.register('bad@')).rejects.toThrow('корректный');

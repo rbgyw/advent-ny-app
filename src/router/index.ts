@@ -3,6 +3,7 @@ import {
   createRouter,
   createWebHistory,
 } from 'vue-router'
+import { watch } from 'vue'
 import { navigationPending, navigationError, navigationDestination, screenPending, screenError, screenBackground, screenBackgroundLayer } from './status'
 import { reportNavigationFailure, reportResourceFailure } from '../utils/resource-diagnostics'
 
@@ -89,10 +90,21 @@ router.onError((error, to) => {
   navigationError.value = 'Не удалось открыть страницу. Не загрузился код приложения или произошла ошибка. Попробуйте обновить страницу.'
 })
 
+let watchingAuth = false
 router.beforeEach(async (to) => {
   if (!to.meta.requiresAuth && !to.meta.requiresGuest) return
   const { useAuthStore } = await import('../stores/auth')
   const authStore = useAuthStore()
+
+  if (!watchingAuth) {
+    watchingAuth = true
+    watch(() => authStore.isAuthenticated, authenticated => {
+      const current = router.currentRoute.value
+      if (!authenticated && current.meta.requiresAuth) {
+        void router.replace({ name: 'auth', query: { redirect: current.fullPath } })
+      }
+    })
+  }
 
   // Дожидаемся восстановления сессии
   if (!authStore.initialized) {

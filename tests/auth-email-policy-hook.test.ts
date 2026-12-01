@@ -6,7 +6,7 @@ import { createAuthEmailPolicyHandler } from '../supabase/functions/auth-email-p
 const userId = '10000000-0000-4000-8000-000000000001';
 const signupKey = Buffer.alloc(32, 17).toString('base64');
 const tokenKey = Buffer.alloc(32, 29).toString('base64');
-const emailExceptions = { ALLOWED_EMAIL_EXCEPTIONS: 'backup@example.net, QA@Example.org , , example.org' };
+const emailExceptions = { ALLOWED_EMAIL_EXCEPTIONS: 'backup@example.net, TOMA.TTORA@Gmail.com , , gmail.com' };
 type Kind = 'signup' | 'token';
 function event(kind: Kind, email: unknown = 'qa@geropharm.com') {
   return kind === 'signup' ? { metadata: { name: 'before-user-created' }, user: { id: userId, email } }
@@ -53,18 +53,18 @@ describe.each<Kind>(['signup', 'token'])('signed %s email policy hook', kind => 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual('claims' in body ? { claims: body.claims } : {});
   });
-  it.each(['backup@example.net', ' qA@EXAMPLE.ORG '])('allows the configured external email %j', async email => {
+  it.each(['backup@example.net', ' Toma.Ttora@GMAIL.COM '])('allows the configured external email %j', async email => {
     const body = event(kind, email);
     const response = await handler('true', emailExceptions)(signed(kind, body));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual('claims' in body ? { claims: body.claims } : {});
   });
-  it.each(['other@example.org', 'xqa@example.org', 'qa@example.org.example.net', 'example.org'])('denies unlisted or invalid email %j', async email => {
+  it.each(['other@gmail.com', 'xtoma.ttora@gmail.com', 'toma.ttora@gmail.com.example.net', 'qa@geropharm.com.example.net', 'gmail.com'])('denies unlisted or invalid email %j', async email => {
     const response = await handler('true', emailExceptions)(signed(kind, event(kind, email)));
     expect(response.status).toBe(403);
   });
   it('requires a signature for an email exception', async () => {
-    const request = signed(kind, event(kind, 'qa@example.org'));
+    const request = signed(kind, event(kind, 'toma.ttora@gmail.com'));
     request.headers.delete('webhook-signature');
     expect((await handler('true', emailExceptions)(request)).status).toBe(401);
   });
@@ -102,8 +102,8 @@ describe.each<Kind>(['signup', 'token'])('signed %s email policy hook', kind => 
 
 it('applies email exceptions on token refresh and preserves the original claims', async () => {
   const run = handler('true', emailExceptions);
-  const allowed = { ...event('token', 'qa@example.org'), authentication_method: 'token_refresh' };
-  const denied = { ...event('token', 'other@example.org'), authentication_method: 'token_refresh' };
+  const allowed = { ...event('token', 'toma.ttora@gmail.com'), authentication_method: 'token_refresh' };
+  const denied = { ...event('token', 'other@gmail.com'), authentication_method: 'token_refresh' };
   const response = await run(signed('token', allowed));
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ claims: allowed.claims });

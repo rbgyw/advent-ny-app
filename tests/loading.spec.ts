@@ -235,7 +235,7 @@ test('OTP login opens the calendar after RPC 204 and an optional illustration 40
   await page.route('**/91-1115-*.svg', route => route.fulfill({ status: 404 }));
   const prepared = page.waitForResponse(response => response.url().endsWith('/rpc/prepare_advent_calendar') && response.status() === 204);
   await page.goto('/auth');
-  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Корпоративная почта').fill(email);
   await expect(page.locator('input[type=password]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.locator('#verification-digit-0').fill('123456');

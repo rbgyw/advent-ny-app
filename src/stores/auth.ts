@@ -2,11 +2,7 @@ import { defineStore } from "pinia";
 import type { User } from "@supabase/supabase-js";
 import { authService } from "../services/auth.service";
 import type { RegistrationDetails } from "../types/registration";
-import { getEmailError } from '../utils/email-policy';
-
-function allowedUser(user: User | null): User | null {
-  return user && !getEmailError(user.email) ? user : null;
-}
+import { AuthEmailValidationError, getAuthEmailError } from '../utils/email-policy';
 
 type RegisterResult = {
   success: boolean;
@@ -29,6 +25,12 @@ export const useAuthStore = defineStore("auth", {
   },
 
   actions: {
+    setSessionUser(user: User | null) {
+      const error = user ? getAuthEmailError(user.email) : null;
+      this.user = error ? null : user;
+      if (error) this.error = error;
+    },
+
     async initialize() {
       if (this.initialized) return;
 
@@ -41,8 +43,8 @@ export const useAuthStore = defineStore("auth", {
         this.error = null;
 
         if (!listenerRegistered) {
-          authService.onAuthStateChange((_event, session) => {
-            this.user = allowedUser(session?.user ?? null);
+          authService.onAuthStateChange((event, session) => {
+            if (event !== 'INITIAL_SESSION') this.setSessionUser(session?.user ?? null);
           });
 
           listenerRegistered = true;
@@ -58,8 +60,7 @@ export const useAuthStore = defineStore("auth", {
 
             this.user = null;
           } else {
-            this.user = allowedUser(data.user);
-            if (data.user && !this.user) this.error = getEmailError(data.user.email);
+            this.setSessionUser(data.user);
           }
         } catch (error) {
           this.error =
@@ -154,14 +155,11 @@ export const useAuthStore = defineStore("auth", {
           this.error = 'Не удалось подтвердить вход. Запросите новый код.';
           return { success: false, invalidCode: false };
         }
-        this.user = allowedUser(data.session.user);
-        if (!this.user) {
-          this.error = getEmailError(data.session.user.email);
-          return { success: false, invalidCode: false };
-        }
-        return { success: true, invalidCode: false };
-      } catch {
-        this.error = 'Не удалось проверить код. Проверьте подключение и попробуйте ещё раз.';
+        this.setSessionUser(data.session.user);
+        return { success: this.isAuthenticated, invalidCode: false };
+      } catch (error) {
+        this.error = error instanceof AuthEmailValidationError ? error.message
+          : 'Не удалось проверить код. Проверьте подключение и попробуйте ещё раз.';
         return { success: false, invalidCode: false };
       } finally {
         this.loading = false;
@@ -179,8 +177,9 @@ export const useAuthStore = defineStore("auth", {
           return false;
         }
         return true;
-      } catch {
-        this.error = 'Не удалось отправить код. Проверьте подключение и попробуйте ещё раз.';
+      } catch (error) {
+        this.error = error instanceof AuthEmailValidationError ? error.message
+          : 'Не удалось отправить код. Проверьте подключение и попробуйте ещё раз.';
         return false;
       }
     },
