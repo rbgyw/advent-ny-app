@@ -22,7 +22,8 @@ export const useAuthStore = defineStore('auth', {
       restoring: false,
       sessionUnavailable: false,
       sessionError: null as string | null,
-      otpError: otp.pending?.result === 'uncertain' ? uncertainOtpMessage : null as string | null,
+      otpError: otp.pending?.screen === 'form' && otp.pending.result === 'uncertain'
+        ? uncertainOtpMessage : null as string | null,
       operation: null as FormOperation | null,
       otp,
       registrationDraft: {
@@ -128,7 +129,7 @@ export const useAuthStore = defineStore('auth', {
       const pending = this.otp.pending;
       if (!pending || pending.screen === 'code' || this.operation) return;
       pending.screen = 'code';
-      if (pending.result !== 'uncertain') this.clearOtpError();
+      this.clearOtpError();
       saveOtpContext(this.otp);
     },
 

@@ -54,7 +54,8 @@ describe('OTP state and single-flight requests', () => {
     expect(store.registrationDraft).toEqual({ email, ...signupDetails });
     expect(store.otp.pending).toMatchObject({ email, result: 'uncertain', screen: 'form' });
     store.openOtp();
-    expect(store.otp.pending).toMatchObject({ email, screen: 'code' });
+    expect(store.otp.pending).toMatchObject({ email, result: 'uncertain', screen: 'code' });
+    expect(store.error).toBeNull();
     expect(await store.verifyEmailCode(nextEmail, code)).toEqual({ success: false, invalidCode: false });
     expect((await store.verifyEmailCode(email, code)).success).toBe(true);
     expect(authService.register).toHaveBeenCalledTimes(1);
@@ -96,7 +97,11 @@ describe('OTP state and single-flight requests', () => {
     expect(restored.otp.pending).toMatchObject({ email, result: 'uncertain', screen: 'form' });
     expect(restored.otpCooldownUntil(email)).toBe(retryAt);
     restored.openOtp();
-    expect(await restored.resendEmailCode(email)).toBe(false);
+    setActivePinia(createPinia());
+    const restoredCode = useAuthStore();
+    expect(restoredCode.otp.pending).toMatchObject({ email, result: 'uncertain', screen: 'code' });
+    expect(restoredCode.error).toBeNull();
+    expect(await restoredCode.resendEmailCode(email)).toBe(false);
     expect(authService.login).toHaveBeenCalledTimes(1);
     expect(authService.resendEmailCode).not.toHaveBeenCalled();
     inflight.resolve(sent);
