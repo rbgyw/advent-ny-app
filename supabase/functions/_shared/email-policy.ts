@@ -25,9 +25,12 @@ export function isValidEmail(value: unknown): value is string {
     /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
 }
 
-export function emailError(value: unknown, corporateOnly = true): string | null {
+export function emailError(value: unknown, corporateOnly = true, allowedEmailExceptions?: string): string | null {
   if (!isValidEmail(value)) return INVALID_EMAIL_ERROR;
-  if (corporateOnly && normalizeEmail(value).split('@')[1] !== CORPORATE_EMAIL_DOMAIN)
-    return 'Укажите корпоративную почту @geropharm.com.';
-  return null;
+  if (!corporateOnly) return null;
+
+  const email = normalizeEmail(value);
+  if (email.split('@')[1] === CORPORATE_EMAIL_DOMAIN) return null;
+  if (allowedEmailExceptions?.split(',').some(exception => normalizeEmail(exception) === email)) return null;
+  return 'Укажите корпоративную почту @geropharm.com.';
 }

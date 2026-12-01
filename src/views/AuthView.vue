@@ -26,11 +26,11 @@
       </AppHeader>
       <section class="auth-card" aria-labelledby="login-title">
           <h1 id="login-title">Вход</h1>
-          <p class="auth-intro">Укажите email — мы отправим код для входа.</p>
+          <p class="auth-intro">Укажите корпоративную почту — мы отправим код для входа.</p>
           <form @submit.prevent="handleLogin" :aria-busy="authStore.loading">
             <fieldset :disabled="authStore.loading">
-              <FormField class="email-field" for-id="login-email" label="Email">
-                <input id="login-email" v-model="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@example.com" required />
+              <FormField class="email-field" for-id="login-email" label="Корпоративная почта">
+                <input id="login-email" v-model="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" required />
               </FormField>
               <p v-if="authStore.error" class="auth-error" role="alert">{{ authStore.error }}</p>
               <AppButton :loading="authStore.loading" class="auth-submit" type="submit">{{ authStore.loading ? 'Подождите...' : 'Войти' }}</AppButton>

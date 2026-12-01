@@ -54,9 +54,9 @@ function submit() {
             <FormField class="name-field" for-id="register-name" label="ФИО">
               <input id="register-name" v-model="fullName" autocomplete="name" placeholder="Иванов Иван Иванович" required />
             </FormField>
-            <FormField class="email-field" for-id="register-email" label="Email">
-              <input id="register-email" v-model="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@example.com" aria-describedby="register-email-hint" required />
-              <p id="register-email-hint" class="auth-hint">Укажите email — на него придёт код подтверждения.</p>
+            <FormField class="email-field" for-id="register-email" label="Корпоративная почта">
+              <input id="register-email" v-model="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" aria-describedby="register-email-hint" required />
+              <p id="register-email-hint" class="auth-hint">Укажите корпоративную почту — на неё придёт код подтверждения.</p>
             </FormField>
             <FormField class="workplace-field" for-id="register-workplace" label="Площадка">
               <div class="auth-select">
