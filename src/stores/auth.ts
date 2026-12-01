@@ -1,209 +1,281 @@
-import { defineStore } from "pinia";
-import type { User } from "@supabase/supabase-js";
-import { authService } from "../services/auth.service";
-import type { RegistrationDetails } from "../types/registration";
-import { AuthEmailValidationError, getAuthEmailError } from '../utils/email-policy';
+import { defineStore } from 'pinia';
+import type { User } from '@supabase/supabase-js';
+import { observeAuthResponse } from '../lib/auth-transport';
+import { authService } from '../services/auth.service';
+import type { RegistrationDetails, RegistrationFormData } from '../types/registration';
+import { startAuthDiagnostic } from '../utils/auth-diagnostics';
+import { classifyAuthError, OTP_COOLDOWN_MS, uncertainOtpMessage, type AuthMode } from '../utils/auth-errors';
+import { getAuthEmailError } from '../utils/email-policy';
+import { OTP_CONTEXT_TTL_MS, restoreOtpContext, saveOtpContext } from './otp-context';
 
-type RegisterResult = {
-  success: boolean;
-  needsEmailConfirmation: boolean;
-};
+type FormOperation = AuthMode | 'resend' | 'verify' | 'logout';
+type SessionTracker = { promise?: Promise<void>; revision: number; subscribed: boolean };
+const sessions = new WeakMap<object, SessionTracker>();
+const SESSION_RESTORE_WAIT_MS = 12_000;
 
-let initializationPromise: Promise<void> | null = null;
-let listenerRegistered = false;
-
-export const useAuthStore = defineStore("auth", {
-  state: () => ({
-    user: null as User | null,
-    loading: false,
-    initialized: false,
-    error: null as string | null,
-  }),
+export const useAuthStore = defineStore('auth', {
+  state: () => {
+    const otp = restoreOtpContext();
+    return {
+      user: null as User | null,
+      initialized: false,
+      restoring: false,
+      sessionUnavailable: false,
+      sessionError: null as string | null,
+      otpError: otp.pending?.result === 'uncertain' ? uncertainOtpMessage : null as string | null,
+      operation: null as FormOperation | null,
+      otp,
+      registrationDraft: {
+        email: otp.pending?.mode === 'register' ? otp.pending.email : '',
+        fullName: '', workplace: '', consent: false,
+      } as RegistrationFormData,
+    };
+  },
 
   getters: {
-    isAuthenticated: (state) => !!state.user,
+    isAuthenticated: state => !!state.user,
+    loading: state => (state.restoring && !state.initialized) || Boolean(state.operation),
+    error: state => state.otpError ?? state.sessionError,
   },
 
   actions: {
     setSessionUser(user: User | null) {
       const error = user ? getAuthEmailError(user.email) : null;
       this.user = error ? null : user;
-      if (error) this.error = error;
+      this.sessionError = error;
     },
 
     async initialize() {
-      if (this.initialized) return;
+      if (this.initialized && !this.sessionUnavailable) return;
+      const tracker = sessions.get(this) ?? { revision: 0, subscribed: false };
+      sessions.set(this, tracker);
+      if (tracker.promise) return tracker.promise;
 
-      if (initializationPromise) {
-        return initializationPromise;
-      }
-
-      initializationPromise = (async () => {
-        this.loading = true;
-        this.error = null;
-
-        if (!listenerRegistered) {
-          authService.onAuthStateChange((event, session) => {
-            if (event !== 'INITIAL_SESSION') this.setSessionUser(session?.user ?? null);
-          });
-
-          listenerRegistered = true;
-        }
-
+      let revision = tracker.revision;
+      this.restoring = true;
+      const request = observeAuthResponse('/user');
+      const report = startAuthDiagnostic('restore', 'session', 'restoring');
+      const restore = async () => {
         try {
-          const { data, error } = await authService.getCurrentUser();
-
-          if (error) {
-            if (error.name !== "AuthSessionMissingError") {
-              this.error = error.message;
-            }
-
-            this.user = null;
-          } else {
-            this.setSessionUser(data.user);
+          if (!tracker.subscribed) {
+            // The SDK can emit SIGNED_IN from cached storage during startup.
+            // Subscribe after it settles so getUser validates the initial session.
+            await authService.waitForInitialization();
+            authService.onAuthStateChange((event, current) => {
+              if (event === 'INITIAL_SESSION') return;
+              tracker.revision++;
+              if (current?.user || this.user) {
+                this.setSessionUser(current?.user ?? null);
+                this.sessionUnavailable = false;
+              }
+            });
+            tracker.subscribed = true;
           }
+          revision = tracker.revision;
+          const { data, error } = await authService.getCurrentUser();
+          if (error) throw error;
+          if (tracker.revision === revision) this.setSessionUser(data.user);
+          this.sessionUnavailable = false;
         } catch (error) {
-          this.error =
-            error instanceof Error
-              ? error.message
-              : "Ошибка проверки авторизации";
-
-          this.user = null;
+          const failure = classifyAuthError(error, 'restore', request.response);
+          report(failure, request.response);
+          // A response from an older getUser must not overwrite an Auth event.
+          if (tracker.revision === revision || (failure.category === 'invalid_session' && !this.user && !this.sessionError)) {
+            const temporary = ['network', 'timeout', 'server', 'hook', 'cancelled', 'rate_limit'].includes(failure.category);
+            this.sessionUnavailable = temporary;
+            if (!temporary) this.user = null;
+            this.sessionError = failure.message;
+          }
         } finally {
+          request.finish();
           this.initialized = true;
-          this.loading = false;
+          this.restoring = false;
         }
-      })();
+      };
 
-      try {
-        await initializationPromise;
-      } finally {
-        initializationPromise = null;
-      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<void>(resolve => {
+        timer = setTimeout(() => {
+          this.initialized = true;
+          if (!this.user) {
+            this.sessionUnavailable = true;
+            this.sessionError = 'Проверка сеанса заняла больше времени. Можно войти по коду из письма.';
+          }
+          resolve();
+        }, SESSION_RESTORE_WAIT_MS);
+      });
+      const pending = restore().finally(() => {
+        clearTimeout(timer);
+        tracker.promise = undefined;
+      });
+      // Keep the read running for a late valid session while allowing access
+      // to the OTP form if SDK startup or token refresh takes longer.
+      tracker.promise = Promise.race([pending, deadline]);
+      return tracker.promise;
     },
 
-    async register(email: string, details?: RegistrationDetails): Promise<RegisterResult> {
-      this.loading = true;
-      this.error = null;
-
-      try {
-        const { error } = await authService.register(email, details);
-
-        if (error) {
-          this.error = error.message;
-
-          return {
-            success: false,
-            needsEmailConfirmation: false,
-          };
-        }
-
-        this.user = null;
-
-        return {
-          success: true,
-          needsEmailConfirmation: true,
-        };
-      } catch (error) {
-        this.error =
-          error instanceof Error ? error.message : "Ошибка регистрации";
-
-        return {
-          success: false,
-          needsEmailConfirmation: false,
-        };
-      } finally {
-        this.loading = false;
-      }
+    clearOtpError() {
+      this.otpError = this.sessionError = null;
     },
 
-    async login(email: string) {
-      this.loading = true;
-      this.error = null;
-
-      try {
-        const { error } = await authService.login(email);
-
-        if (error) {
-          this.error = error.message;
-          return false;
-        }
-
-        return true;
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : "Ошибка входа";
-
-        return false;
-      } finally {
-        this.loading = false;
-      }
+    clearOtp() {
+      this.otp.pending = null;
+      this.clearOtpError();
+      saveOtpContext(this.otp);
     },
 
-    async verifyEmailCode(email: string, token: string) {
-      this.loading = true;
-      this.error = null;
-      try {
-        const { data, error } = await authService.verifyEmailCode(email, token);
-        if (error) {
-          const invalidCode = error.code === 'otp_expired';
-          this.error = invalidCode
-            ? 'Неверный код. Проверьте цифры и попробуйте ещё раз.'
-            : 'Не удалось проверить код. Попробуйте ещё раз.';
-          return { success: false, invalidCode };
+    openOtp() {
+      const pending = this.otp.pending;
+      if (!pending || pending.screen === 'code' || this.operation) return;
+      pending.screen = 'code';
+      if (pending.result !== 'uncertain') this.clearOtpError();
+      saveOtpContext(this.otp);
+    },
+
+    editOtpEmail() {
+      if (!this.otp.pending || this.operation) return;
+      this.otp.pending.screen = 'form';
+      this.clearOtpError();
+      saveOtpContext(this.otp);
+    },
+
+    otpCooldownUntil(email: string) {
+      return Math.max(this.otp.sendLimitUntil, this.otp.cooldowns[email.trim().toLowerCase()] ?? 0);
+    },
+
+    limitOtpSend(email: string, until: number, global = false) {
+      if (global) this.otp.sendLimitUntil = Math.max(this.otp.sendLimitUntil, until);
+      else {
+        const now = Date.now();
+        for (const [address, deadline] of Object.entries(this.otp.cooldowns)) {
+          if (deadline <= now) delete this.otp.cooldowns[address];
         }
-        if (!data.session) {
-          this.error = 'Не удалось подтвердить вход. Запросите новый код.';
-          return { success: false, invalidCode: false };
-        }
-        this.setSessionUser(data.session.user);
-        return { success: this.isAuthenticated, invalidCode: false };
-      } catch (error) {
-        this.error = error instanceof AuthEmailValidationError ? error.message
-          : 'Не удалось проверить код. Проверьте подключение и попробуйте ещё раз.';
-        return { success: false, invalidCode: false };
-      } finally {
-        this.loading = false;
+        if (until > now) this.otp.cooldowns[email] = Math.max(this.otp.cooldowns[email] ?? 0, until);
       }
     },
 
     async resendEmailCode(email: string) {
-      this.error = null;
-      try {
-        const { error } = await authService.resendEmailCode(email);
-        if (error) {
-          this.error = error.status === 429
-            ? 'Слишком много запросов. Подождите минуту и попробуйте ещё раз.'
-            : 'Не удалось отправить код. Попробуйте ещё раз.';
-          return false;
-        }
-        return true;
-      } catch (error) {
-        this.error = error instanceof AuthEmailValidationError ? error.message
-          : 'Не удалось отправить код. Проверьте подключение и попробуйте ещё раз.';
+      return this.requestEmailCode('resend', email);
+    },
+
+    async requestEmailCode(operation: AuthMode | 'resend', input: string, details?: RegistrationDetails) {
+      if (this.operation) return false;
+      const email = input.trim().toLowerCase();
+      const previous = this.otp.pending;
+      if (operation === 'resend' && previous && email !== previous.email) return false;
+      const validationError = getAuthEmailError(email);
+      this.clearOtpError();
+      if (validationError) {
+        this.otpError = validationError;
         return false;
+      }
+      if (this.otpCooldownUntil(email) > Date.now()) return false;
+      const mode = operation === 'resend' ? previous?.mode ?? 'login' : operation;
+
+      this.operation = operation;
+      this.otp.pending = {
+        email, mode, result: 'sending', screen: operation === 'resend' ? 'code' : 'form',
+        expiresAt: Date.now() + OTP_CONTEXT_TTL_MS,
+      };
+      const attempt = this.otp.pending;
+      const started = Date.now();
+      // Persist a provisional cooldown in case the page reloads mid-request.
+      this.limitOtpSend(email, started + OTP_COOLDOWN_MS);
+      saveOtpContext(this.otp);
+      const request = observeAuthResponse('/otp');
+      const report = startAuthDiagnostic(operation, operation === 'resend' ? 'code' : mode, operation === 'resend' ? 'resending' : 'sending');
+      try {
+        const result = await (operation === 'register' ? authService.register(email, details)
+          : operation === 'login' ? authService.login(email) : authService.resendEmailCode(email));
+        if (result.error) throw result.error;
+        this.limitOtpSend(email, Date.now() + OTP_COOLDOWN_MS);
+        if (this.otp.pending === attempt) {
+          attempt.result = 'sent';
+          attempt.screen = 'code';
+        }
+        return this.otp.pending === attempt;
+      } catch (error) {
+        const failure = classifyAuthError(error, operation, request.response, mode);
+        report(failure, request.response);
+        const uncertain = failure.category === 'network' || failure.category === 'timeout';
+        if (failure.category === 'rate_limit') {
+          delete this.otp.cooldowns[email];
+          this.limitOtpSend(email, Date.now() + (failure.retryAfterMs ?? OTP_COOLDOWN_MS),
+            failure.code !== 'over_email_send_rate_limit');
+        } else if (uncertain || failure.category === 'server' || failure.category === 'hook') {
+          this.limitOtpSend(email, Date.now() + OTP_COOLDOWN_MS);
+        } else {
+          delete this.otp.cooldowns[email];
+        }
+        if (this.otp.pending === attempt) {
+          attempt.result = uncertain ? 'uncertain' : previous?.email === email && previous.result === 'sent' ? 'sent' : 'failed';
+          this.otpError = failure.message;
+        }
+        return false;
+      } finally {
+        request.finish();
+        saveOtpContext(this.otp);
+        this.operation = null;
+      }
+    },
+
+    async verifyEmailCode(email: string, token: string) {
+      const rejected = { success: false, invalidCode: false };
+      if (this.operation || this.otp.verifyLimitUntil > Date.now() ||
+          (this.otp.pending && this.otp.pending.email !== email)) return rejected;
+      this.operation = 'verify';
+      this.clearOtpError();
+      const attempt = this.otp.pending;
+      const request = observeAuthResponse('/verify');
+      const report = startAuthDiagnostic('verify', 'code', 'verifying');
+      try {
+        const { data, error } = await authService.verifyEmailCode(email, token);
+        if (error) throw error;
+        if (!data.session) throw new Error('Missing OTP session');
+        const tracker = sessions.get(this);
+        if (tracker) tracker.revision++;
+        this.setSessionUser(data.session.user);
+        this.sessionUnavailable = false;
+        if (this.isAuthenticated && this.otp.pending === attempt) {
+          delete this.otp.cooldowns[email];
+          this.clearOtp();
+        }
+        return { success: this.isAuthenticated, invalidCode: false };
+      } catch (error) {
+        const failure = classifyAuthError(error, 'verify', request.response);
+        report(failure, request.response);
+        if (failure.category === 'rate_limit') {
+          this.otp.verifyLimitUntil = Date.now() + (failure.retryAfterMs ?? OTP_COOLDOWN_MS);
+          saveOtpContext(this.otp);
+        }
+        if (this.otp.pending === attempt) this.otpError = failure.message;
+        return { success: false, invalidCode: this.otp.pending === attempt && failure.category === 'invalid_code' };
+      } finally {
+        request.finish();
+        this.operation = null;
       }
     },
 
     async logout() {
-      this.loading = true;
-      this.error = null;
-
+      if (this.operation) return false;
+      this.operation = 'logout';
+      this.clearOtpError();
+      const request = observeAuthResponse('/logout');
+      const report = startAuthDiagnostic('logout', 'session', 'signing_out');
       try {
         const { error } = await authService.logout();
-
-        if (error) {
-          this.error = error.message;
-          return false;
-        }
-
+        if (error) throw error;
         this.user = null;
+        this.clearOtp();
         return true;
       } catch (error) {
-        this.error = error instanceof Error ? error.message : "Ошибка выхода";
-
+        const failure = classifyAuthError(error, 'logout', request.response);
+        report(failure, request.response);
+        this.sessionError = failure.message;
         return false;
       } finally {
-        this.loading = false;
+        request.finish();
+        this.operation = null;
       }
     },
   },

@@ -3,6 +3,7 @@ import { mockBackend } from './fixture';
 
 test('login and registration request email codes without password fields', async ({ page }) => {
   await mockBackend(page, { authenticated: false });
+  await page.clock.install();
   const requests: Record<string, unknown>[] = [];
   await page.route('**/auth/v1/otp', async route => {
     requests.push(route.request().postDataJSON());
@@ -24,6 +25,9 @@ test('login and registration request email codes without password fields', async
   await page.locator('#register-consent').check();
   const after = await page.locator('.auth-consent').boundingBox();
   expect(after!.height).toBeLessThan(before!.height);
+  await expect(page.getByRole('button', { name: /Отправить повторно через \d+ с/ })).toBeDisabled();
+  expect(requests).toHaveLength(1);
+  await page.clock.fastForward(61_000);
   await page.getByRole('button', { name: 'Зарегистрироваться', exact: true }).click();
   await expect(page.locator('#verification-digit-0')).toBeVisible();
   expect(requests[1]).toMatchObject({ create_user: true, data: { full_name: 'Тестовый сотрудник', workplace: 'ПП Оптиков' } });

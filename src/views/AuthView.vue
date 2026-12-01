@@ -1,21 +1,29 @@
 <template>
   <VerificationCodeForm
-    v-if="confirmationEmail"
-    :loading="authStore.loading"
-    :resending="resending"
+    v-if="pending?.screen === 'code'"
+    :loading="authStore.operation === 'verify'"
+    :resending="authStore.operation === 'resend'"
     :error="authStore.error"
     :invalid-code="invalidCode"
     :resend-succeeded="resendSucceeded"
+    :remaining="remaining"
+    :verify-remaining="verifyRemaining"
+    :sent="pending.result === 'sent'"
+    :back-label="mode === 'register' ? 'Вернуться к регистрации' : 'Вернуться ко входу'"
     @submit="handleVerification"
     @resend="handleResend"
-    @back="switchMode('login')"
+    @back="editEmail"
     @edit="clearVerificationError"
   />
   <RegistrationForm
     v-else-if="mode === 'register'"
-    :loading="authStore.loading"
+    v-model:draft="authStore.registrationDraft"
+    :loading="busy"
     :error="authStore.error"
+    :can-enter-code="Boolean(pending)"
+    :remaining="remaining"
     @submit="handleRegistration"
+    @code="authStore.openOtp()"
     @login="switchMode('login')"
   />
   <PageLayout background-variant="warm" v-else class="auth-page">
@@ -25,90 +33,90 @@
         <p>ГЕРОФАРМ</p>
       </AppHeader>
       <section class="auth-card" aria-labelledby="login-title">
-          <h1 id="login-title">Вход</h1>
-          <p class="auth-intro">Укажите корпоративную почту — мы отправим код для входа.</p>
-          <form @submit.prevent="handleLogin" :aria-busy="authStore.loading">
-            <fieldset :disabled="authStore.loading">
-              <FormField class="email-field" for-id="login-email" label="Корпоративная почта">
-                <input id="login-email" v-model="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" required />
-              </FormField>
-              <p v-if="authStore.error" class="auth-error" role="alert">{{ authStore.error }}</p>
-              <AppButton :loading="authStore.loading" class="auth-submit" type="submit">{{ authStore.loading ? 'Подождите...' : 'Войти' }}</AppButton>
-            </fieldset>
-          </form>
+        <h1 id="login-title">Вход</h1>
+        <p class="auth-intro">Укажите корпоративную почту — мы отправим код для входа.</p>
+        <form @submit.prevent="handleLogin" :aria-busy="busy">
+          <fieldset :disabled="busy">
+            <FormField class="email-field" for-id="login-email" label="Корпоративная почта">
+              <input id="login-email" v-model="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" required />
+            </FormField>
+            <p v-if="authStore.error" class="auth-error" role="alert">{{ authStore.error }}</p>
+            <AppButton :loading="busy" class="auth-submit" type="submit" :disabled="remaining > 0">{{ busy ? 'Подождите...' : remaining ? `Отправить повторно через ${remaining} с` : 'Войти' }}</AppButton>
+            <AppButton v-if="pending" class="auth-enter-code" type="button" @click="authStore.openOtp()">Уже получили код? Ввести код</AppButton>
+          </fieldset>
+        </form>
       </section>
-      <AppButton class="auth-login" type="button" :disabled="authStore.loading" @click="switchMode('register')">Нет аккаунта? Зарегистрироваться</AppButton>
+      <AppButton class="auth-login" type="button" :disabled="busy" @click="switchMode('register')">Нет аккаунта? Зарегистрироваться</AppButton>
     </div>
   </PageLayout>
 </template>
 
 <script setup lang="ts">
+import { computed, onUnmounted, ref, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import FormField from '../components/ui/FormField.vue';
 import AppButton from '../components/ui/AppButton.vue';
 import PageLayout from '../components/ui/PageLayout.vue';
 import AppHeader from '../components/ui/AppHeader.vue';
-import { ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { useAuthStore } from '../stores/auth';
 import RegistrationForm from '../components/RegistrationForm.vue';
 import VerificationCodeForm from '../components/VerificationCodeForm.vue';
+import { useAuthStore } from '../stores/auth';
 import type { RegistrationFormData } from '../types/registration';
+import type { AuthMode } from '../utils/auth-errors';
 
-type AuthMode = 'login' | 'register';
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const mode = ref<AuthMode>(route.query.mode === 'register' ? 'register' : 'login');
-const email = ref('');
-const pendingEmailKey = 'advent.pending-confirmation-email';
-const confirmationEmail = ref<string | null>(sessionStorage.getItem(pendingEmailKey));
-const resending = ref(false);
+const queryMode = route.query.mode;
+const mode = ref<AuthMode>(queryMode === 'login' || queryMode === 'register' ? queryMode : authStore.otp.pending?.mode ?? 'login');
+if (authStore.otp.pending && authStore.otp.pending.mode !== mode.value) authStore.clearOtp();
+
+const pending = computed(() => authStore.otp.pending?.mode === mode.value ? authStore.otp.pending : null);
+const email = ref(pending.value?.email ?? '');
 const invalidCode = ref(false);
 const resendSucceeded = ref(0);
+const busy = computed(() => !!authStore.operation);
+const formEmail = computed(() => mode.value === 'register' ? authStore.registrationDraft.email : email.value);
+const now = ref(Date.now());
+const timer = setInterval(() => { now.value = Date.now(); }, 1000);
+onUnmounted(() => clearInterval(timer));
+const secondsUntil = (deadline: number) => Math.max(0, Math.ceil((deadline - Math.max(now.value, Date.now())) / 1000));
+const remaining = computed(() => secondsUntil(authStore.otpCooldownUntil(pending.value?.email ?? formEmail.value)));
+const verifyRemaining = computed(() => secondsUntil(authStore.otp.verifyLimitUntil));
+
+watch(formEmail, (next, previous) => {
+  const address = next.trim().toLowerCase();
+  if (address === previous.trim().toLowerCase() || pending.value?.screen === 'code') return;
+  if (pending.value && pending.value.email !== address) authStore.clearOtp();
+  else authStore.clearOtpError();
+});
+watch(() => authStore.isAuthenticated, authenticated => {
+  if (authenticated && authStore.operation !== 'verify') void goToDestination();
+});
 
 function clearVerificationError() {
-  authStore.error = null;
+  if (busy.value) return;
+  authStore.clearOtpError();
   invalidCode.value = false;
 }
 
-async function handleVerification(code: string) {
-  if (!confirmationEmail.value || authStore.loading || resending.value) return;
-  const result = await authStore.verifyEmailCode(confirmationEmail.value, code);
-  invalidCode.value = result.invalidCode;
-  if (result.success) {
-    sessionStorage.removeItem(pendingEmailKey);
-    confirmationEmail.value = null;
-    await goToDestination();
-  }
-}
-
-async function handleResend() {
-  if (!confirmationEmail.value || authStore.loading || resending.value) return;
-  resending.value = true;
+function editEmail() {
+  const address = pending.value?.email;
+  if (!address || busy.value) return;
+  if (mode.value === 'register') authStore.registrationDraft.email = address;
+  else email.value = address;
+  authStore.editOtpEmail();
   invalidCode.value = false;
-  try {
-    if (await authStore.resendEmailCode(confirmationEmail.value)) resendSucceeded.value++;
-  } finally { resending.value = false; }
-}
-
-function resetMode(newMode: AuthMode) {
-  mode.value = newMode;
-  authStore.error = null;
-  confirmationEmail.value = null;
-  sessionStorage.removeItem(pendingEmailKey);
-  invalidCode.value = false;
+  resendSucceeded.value = 0;
 }
 
 function switchMode(newMode: AuthMode) {
-  resetMode(newMode);
-  if (route.query.mode !== newMode) {
-    void router.replace({ query: { ...route.query, mode: newMode } });
-  }
+  if (busy.value) return;
+  if (newMode === 'register' && !authStore.registrationDraft.email) authStore.registrationDraft.email = email.value;
+  authStore.clearOtp();
+  invalidCode.value = false;
+  void router.replace({ query: { ...route.query, mode: newMode } });
 }
-
-watch(() => route.query.mode, (value) => {
-  resetMode(value === 'register' ? 'register' : 'login');
-});
 
 async function goToDestination() {
   const redirect = route.query.redirect;
@@ -117,28 +125,29 @@ async function goToDestination() {
   await router.replace(destination);
 }
 
-async function handleLogin() {
-  if (authStore.loading) return;
-  const success = await authStore.login(email.value.trim().toLowerCase());
-  if (success) {
-    confirmationEmail.value = email.value.trim().toLowerCase();
-    sessionStorage.setItem(pendingEmailKey, confirmationEmail.value);
-  }
+async function handleVerification(code: string) {
+  const address = pending.value?.email;
+  if (!address || busy.value) return;
+  const result = await authStore.verifyEmailCode(address, code);
+  invalidCode.value = result.invalidCode;
+  if (result.success && route.name === 'auth') await goToDestination();
 }
 
-async function handleRegistration(data: RegistrationFormData) {
-  if (authStore.loading) return;
-  const result = await authStore.register(data.email, {
+async function handleResend() {
+  const address = pending.value?.email;
+  if (!address || busy.value) return;
+  invalidCode.value = false;
+  if (await authStore.resendEmailCode(address)) resendSucceeded.value++;
+}
+
+function handleLogin() {
+  return authStore.requestEmailCode('login', email.value);
+}
+
+function handleRegistration(data: RegistrationFormData) {
+  return authStore.requestEmailCode('register', data.email, {
     fullName: data.fullName, workplace: data.workplace, consent: data.consent,
   });
-  if (!result.success) return;
-  email.value = data.email;
-  if (result.needsEmailConfirmation) {
-    confirmationEmail.value = data.email;
-    sessionStorage.setItem(pendingEmailKey, data.email);
-    return;
-  }
-  await goToDestination();
 }
 </script>
 

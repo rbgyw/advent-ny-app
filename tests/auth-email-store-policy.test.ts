@@ -6,7 +6,7 @@ import { AuthEmailValidationError } from '../src/utils/email-policy';
 import type { Session, User } from '@supabase/supabase-js';
 
 vi.mock('../src/services/auth.service', () => ({ authService: {
-  getCurrentUser: vi.fn(), onAuthStateChange: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
+  waitForInitialization: vi.fn(), getCurrentUser: vi.fn(), onAuthStateChange: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
 } }));
 beforeEach(() => setActivePinia(createPinia()));
 
