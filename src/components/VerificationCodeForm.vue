@@ -2,6 +2,7 @@
 import AppButton from './ui/AppButton.vue';
 import PageLayout from './ui/PageLayout.vue';
 import AppHeader from './ui/AppHeader.vue';
+import { supportMailto } from '../content/support';
 import { computed, nextTick, ref, watch } from 'vue'
 import brand from '../assets/verification/0-imgBrandWordmark.svg'
 import back from '../assets/verification/0-imgIconBack.svg'
@@ -147,6 +148,7 @@ watch(() => props.resendSucceeded, () => {
           {{ resending ? 'Отправляем…' : remaining ? `Отправить повторно через ${remaining} с` : 'Отправить код повторно' }}
         </AppButton>
         <p class="verification-status" role="status">{{ resendSucceeded && remaining && sent && !error ? 'Новый код отправлен на вашу почту.' : '' }}</p>
+        <p class="verification-support">Не получается войти? <a :href="supportMailto">Написать в поддержку</a></p>
       </section>
     </div>
   </PageLayout>
@@ -178,6 +180,9 @@ watch(() => props.resendSucceeded, () => {
 .verification-resend:disabled { cursor: default; opacity: .7; }
 .verification-status:empty { display: none; }
 .verification-status { margin-top: 6px; color: #836045; font-size: 12px; line-height: 18px; text-align: center; }
+.verification-support { margin-top: 6px; font-size: 13px; line-height: 18px; text-align: center; }
+.verification-support a { display: inline-block; padding-block: 3px; color: var(--color-action); text-decoration: underline; text-underline-offset: 3px; }
+.verification-support a:hover { color: var(--color-action-hover); }
 @media (max-width: 359px) {
   .verification-card { padding-inline: 20px; }
   .verification-line-break { display: none; }

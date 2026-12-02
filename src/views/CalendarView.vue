@@ -13,6 +13,7 @@ import { storeToRefs } from 'pinia'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCalendarStore } from '../stores/calendar'
+import { supportMailto } from '../content/support'
 import { shortCalendarDate, canOpenAssignment, calendarWindowLabel, calendarWindowBounds, calendarDesktopWindowBounds, isMandatoryCalendarDay, isPhotoReviewPending } from '../utils/calendar'
 import '../assets/calendar/calendar-fonts.css'
 import completedCircle from '../assets/calendar/451730f3-8fe7-403b-be98-c03b022d0574.svg'
@@ -214,6 +215,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
           <nav class="calendar-menu-panel" aria-label="Меню календаря">
             <p v-if="user?.email" class="calendar-account">{{ user.email }}</p>
             <RouterLink to="/rules">Правила участия</RouterLink>
+            <a :href="supportMailto">Поддержка</a>
             <AppButton type="button" :disabled="loading" @click="handleLogout">{{ loading ? 'Выходим…' : 'Выйти из аккаунта' }}</AppButton>
           </nav>
         </details>

@@ -117,11 +117,16 @@ test('sends once on competing submissions, restores the countdown and resends on
   });
   await expect(firstDigit(page)).toBeVisible();
   await expect(countdown(page)).toBeDisabled();
+  const supportLink = page.getByRole('link', { name: 'Написать в поддержку', exact: true });
+  await expect(supportLink).toHaveAttribute('href', 'mailto:support@geropharm-advent.ru');
+  const resendButtonBox = (await countdown(page).boundingBox())!;
+  expect((await supportLink.boundingBox())!.y).toBeGreaterThanOrEqual(resendButtonBox.y + resendButtonBox.height);
   expect(requests).toEqual([expect.objectContaining({ email: address, create_user: false })]);
   await page.reload();
   await expect(countdown(page)).toBeDisabled();
   expect(requests).toHaveLength(1);
   await page.clock.fastForward(61_000);
+  await expect(supportLink).toBeVisible();
   await firstDigit(page).fill('111111');
   await resend(page).click();
   await expect(firstDigit(page)).toHaveValue('');

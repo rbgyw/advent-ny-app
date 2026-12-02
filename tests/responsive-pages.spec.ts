@@ -190,6 +190,9 @@ test('calendar scales the artwork and hit areas together and keeps its menu usab
     const panel = await page.locator('.calendar-menu-panel').boundingBox();
     expect(panel!.x).toBeGreaterThanOrEqual(0); expect(panel!.x + panel!.width).toBeLessThanOrEqual(viewport.width);
     expect((await page.getByRole('link', { name: 'Правила участия' }).boundingBox())!.height).toBeGreaterThanOrEqual(43.9);
+    const supportLink = page.getByRole('navigation', { name: 'Меню календаря' }).getByRole('link', { name: 'Поддержка', exact: true });
+    await expect(supportLink).toHaveAttribute('href', 'mailto:support@geropharm-advent.ru');
+    expect((await supportLink.boundingBox())!.height).toBeGreaterThanOrEqual(43.9);
     await page.keyboard.press('Escape');
     await expect(page.locator('.calendar-menu')).not.toHaveAttribute('open');
     if ([393, 1440].includes(viewport.width)) await page.screenshot({ path: test.info().outputPath(`advent-fluid-calendar-${viewport.width}.png`), fullPage: true });
