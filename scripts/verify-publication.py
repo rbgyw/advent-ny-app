@@ -4,6 +4,7 @@ import argparse
 import hashlib
 from pathlib import Path
 import re
+import secrets
 import sys
 import time
 from urllib.error import HTTPError
@@ -23,29 +24,34 @@ def fetch(url):
         return error.code, error.headers, b''
 
 
-def verify(source, origin, request=fetch):
+def verify(source, origin, request=fetch, extra_assets=()):
     source = Path(source)
     expected = (source / 'index.html').read_bytes()
     fingerprint = hashlib.sha256(expected).hexdigest()[:16]
     origin = origin.rstrip('/')
+    cache_buster = fingerprint + '-' + secrets.token_hex(8)
 
     def get(path):
-        return request(origin + path + '?advent_publication=' + fingerprint)
+        return request(origin + path + '?advent_publication=' + cache_buster)
 
     for path in ['/', '/calendar', '/auth', '/task/4']:
         status, headers, actual = get(path)
         if status != 200 or 'text/html' not in headers.get('Content-Type', '').lower():
             raise PublicationError('Public HTML/history route unavailable: ' + path)
         if actual != expected:
-            raise PublicationError('Public HTML differs from the uploaded build. Check the domain document root and cache; SFTP success does not confirm publication.')
+            raise PublicationError('Public HTML differs from the expected build. Check the domain document root and cache.')
         if 'no-store' not in headers.get('Cache-Control', '').lower():
-            raise PublicationError('Public HTML is missing Cache-Control: no-store; check that the domain uses the uploaded .htaccess.')
+            raise PublicationError('Public HTML is missing Cache-Control: no-store.')
 
     assets = set(re.findall(rb'(?:src|href)="(/assets/[\w.-]+\.(?:js|css))"', expected))
     if not assets:
         raise PublicationError('Build has no production JS/CSS references.')
-    for asset in sorted(assets):
-        path = asset.decode('ascii')
+    paths = {asset.decode('ascii') for asset in assets}
+    for asset in extra_assets:
+        if not re.fullmatch(r'assets/[\w.-]+\.(?:js|css)', asset, re.ASCII):
+            raise PublicationError('Invalid retained JS/CSS path.')
+        paths.add('/' + asset)
+    for path in sorted(paths):
         status, headers, actual = get(path)
         allowed = ('javascript', 'ecmascript') if path.endswith('.js') else ('text/css',)
         if status != 200 or not any(mime in headers.get('Content-Type', '').lower() for mime in allowed):
@@ -66,10 +72,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dist', default='dist')
     parser.add_argument('--url', default='https://geropharm-advent.ru')
+    parser.add_argument('--asset', action='append', default=[], help='Also verify a retained JS/CSS file')
     args = parser.parse_args()
     for attempt in range(3):
         try:
-            fingerprint = verify(args.dist, args.url)
+            fingerprint = verify(args.dist, args.url, extra_assets=args.asset)
             print('Verified public build ' + fingerprint + ': HTML, history routes, JS/CSS, cache headers and static 404.')
             return
         except Exception as error:

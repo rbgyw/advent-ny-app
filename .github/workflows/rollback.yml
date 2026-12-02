@@ -1,0 +1,36 @@
+name: Roll back Advent on Yandex Cloud
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Exact SHA directory name (empty selects the previous successful release)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advent-yandex-production
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Roll back and verify the public site
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          YANDEX_SSH_HOST: ${{ secrets.YANDEX_SSH_HOST }}
+          YANDEX_SSH_PORT: ${{ vars.YANDEX_SSH_PORT }}
+          YANDEX_SSH_PRIVATE_KEY: ${{ secrets.YANDEX_SSH_PRIVATE_KEY }}
+          YANDEX_SSH_KNOWN_HOSTS: ${{ secrets.YANDEX_SSH_KNOWN_HOSTS }}
+        run: bash scripts/yandex-production.sh rollback

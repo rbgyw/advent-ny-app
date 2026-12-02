@@ -3,7 +3,6 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import os
-import re
 from unittest.mock import patch
 import unittest
 
@@ -50,10 +49,8 @@ class PublicationTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
 
-    def test_destination_matches_spaceweb_domain_settings(self):
-        workflow = (Path(__file__).parents[1] / '.github/workflows/deploy.yml').read_text()
-        destination = re.search(r'^\s+SFTP_REMOTE_ROOT: (.+)$', workflow, re.MULTILINE).group(1)
-        self.assertEqual(destination, '/home/t/tomattorag/geropharm-advent_ru/public_html')
+    def test_explicit_legacy_spaceweb_destination(self):
+        destination = '/home/t/tomattorag/geropharm-advent_ru/public_html'
         with patch.dict(os.environ, {'SFTP_REMOTE_ROOT': destination}):
             self.assertEqual(deploy.deployment_root(), destination)
 

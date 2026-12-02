@@ -1,22 +1,29 @@
-name: Deploy Advent to SpaceWeb
+name: Deploy Advent to Yandex Cloud
 
 on:
   workflow_dispatch:
+    inputs:
+      preflight_only:
+        description: Check the build, SSH and active release without switching production
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: spaceweb-production
+  group: advent-yandex-production
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -34,7 +41,10 @@ jobs:
         run: npm test
 
       - name: Build
-        run: npm run build
+        run: |
+          : "${VITE_SUPABASE_URL:?Missing VITE_SUPABASE_URL}"
+          : "${VITE_SUPABASE_ANON_KEY:?Missing VITE_SUPABASE_ANON_KEY}"
+          npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
@@ -42,22 +52,44 @@ jobs:
       - name: Audit compiled resources
         run: npm run audit:build
 
-      - name: Test publication ordering
+      - name: Test publication and restoration
         run: python3 -m unittest discover -s tests -p "*deploy*test.py"
 
-      - name: Install SFTP client
-        run: sudo apt-get update && sudo apt-get install -y python3-paramiko
+      - name: Package verified build
+        run: |
+          python3 scripts/yandex-release.py manifest --source dist > release-checksums.json
+          tar -czf "$RUNNER_TEMP/release.tgz" dist release-checksums.json
 
-      - name: Upload dist over SFTP
+      - name: Save build for publication
+        uses: actions/upload-artifact@v4
+        with:
+          name: advent-release
+          path: ${{ runner.temp }}/release.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download verified build
+        uses: actions/download-artifact@v4
+        with:
+          name: advent-release
+          path: ${{ runner.temp }}/advent-build
+
+      - name: Prepare or publish the release and verify the public site
         env:
-          SFTP_HOST: ${{ secrets.SFTP_HOST }}
-          SFTP_PORT: ${{ secrets.SFTP_PORT }}
-          SFTP_USER: ${{ secrets.SFTP_USER }}
-          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
-          SFTP_REMOTE_ROOT: /home/t/tomattorag/geropharm-advent_ru/public_html
-        # Assets first, atomic index replacement last, no deletion of old chunks.
-        run: /usr/bin/python3 scripts/deploy-sftp.py
-
-      - name: Verify the public site serves this build
-        # A successful SFTP transfer alone does not prove the domain uses it.
-        run: python3 scripts/verify-publication.py
+          PREFLIGHT_ONLY: ${{ inputs.preflight_only }}
+          YANDEX_SSH_HOST: ${{ secrets.YANDEX_SSH_HOST }}
+          YANDEX_SSH_PORT: ${{ vars.YANDEX_SSH_PORT }}
+          YANDEX_SSH_PRIVATE_KEY: ${{ secrets.YANDEX_SSH_PRIVATE_KEY }}
+          YANDEX_SSH_KNOWN_HOSTS: ${{ secrets.YANDEX_SSH_KNOWN_HOSTS }}
+        run: bash scripts/yandex-production.sh deploy "$RUNNER_TEMP/advent-build"
