@@ -164,6 +164,8 @@ test('mobile splash keeps the Figma artwork proportions and the start action wor
 
 test('calendar scales the artwork and hit areas together and keeps its menu usable', async ({ page }) => {
   await mockBackend(page);
+  const menuTrigger = page.locator('.calendar-menu summary');
+  const supportButton = page.getByRole('navigation', { name: 'Меню календаря' }).getByRole('button', { name: 'Поддержка', exact: true });
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   await page.route('**/rest/v1/user_tasks?*', route => route.fulfill({ json: Array.from({ length: 25 }, (_, i) => ({ id: `assignment-${i + 1}`, user_id: userId, task_id: taskIdAtPosition(i + 1), position: i + 1, available_date: i === 0 ? today : i === 2 ? '2026-11-01' : '2026-12-25', status: i === 2 ? 'completed' : 'not_started', completed_at: i === 2 ? new Date().toISOString() : null })) }));
   await page.goto('/calendar');
@@ -186,14 +188,28 @@ test('calendar scales the artwork and hit areas together and keeps its menu usab
       expect(box!.height).toBeGreaterThanOrEqual(43.9);
       expect(box!.width).toBeGreaterThanOrEqual(43.9);
     }
-    await page.locator('.calendar-menu summary').click();
+    await menuTrigger.click();
     const panel = await page.locator('.calendar-menu-panel').boundingBox();
     expect(panel!.x).toBeGreaterThanOrEqual(0); expect(panel!.x + panel!.width).toBeLessThanOrEqual(viewport.width);
     expect((await page.getByRole('link', { name: 'Правила участия' }).boundingBox())!.height).toBeGreaterThanOrEqual(43.9);
+    expect((await supportButton.boundingBox())!.height).toBeGreaterThanOrEqual(43.9);
     await page.keyboard.press('Escape');
     await expect(page.locator('.calendar-menu')).not.toHaveAttribute('open');
     if ([393, 1440].includes(viewport.width)) await page.screenshot({ path: test.info().outputPath(`advent-fluid-calendar-${viewport.width}.png`), fullPage: true });
   }
+  await page.setViewportSize(viewports[0]!);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await menuTrigger.click();
+  await supportButton.click();
+  const support = page.getByRole('dialog', { name: 'Поддержка' });
+  await expect(support.getByRole('textbox', { name: 'Адрес поддержки' })).toHaveValue('support@geropharm-advent.ru');
+  await expect(support.getByRole('link', { name: 'Написать письмо' })).toHaveAttribute('href', 'mailto:support@geropharm-advent.ru');
+  await support.getByRole('button', { name: 'Скопировать адрес' }).click();
+  await expect(support.getByRole('status')).toHaveText('Адрес скопирован');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('support@geropharm-advent.ru');
+  await page.keyboard.press('Escape');
+  await expect(support).toBeHidden();
+  await expect(menuTrigger).toBeFocused();
   await page.locator('.calendar-window').first().click();
   await expect(page).toHaveURL(/\/task\/1$/);
   await expect(page.locator('main')).toBeVisible();

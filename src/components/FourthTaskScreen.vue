@@ -3,6 +3,7 @@ import TaskContainer from './ui/TaskContainer.vue';
 import CalendarReturnButton from './ui/CalendarReturnButton.vue';
 import AdventPopup from './AdventPopup.vue';
 import TaskDateLabel from './ui/TaskDateLabel.vue';
+import MandatoryTaskNote from './ui/MandatoryTaskNote.vue';
 import FeedbackState from './ui/FeedbackState.vue';
 import { useElementRef } from '../composables/useElementRef';
 import LoadingState from './ui/LoadingState.vue';
@@ -170,7 +171,8 @@ onBeforeUnmount(() => { observer?.disconnect(); cancelAnimationFrame(resizeFrame
           <div class="crossword-copy">
             <p>В нашей работе важна каждая деталь. Департамент качества помогает следить за тем, чтобы процессы и продукция соответствовали установленным требованиям.</p>
             <p>Проверьте свои знания и внимательность — разгадайте кроссворд. Если какие-то вопросы вызовут затруднения, обращайтесь за помощью к коллегам из департамента качества — они подскажут.</p>
-            <p class="mandatory">*Это обязательное задание: для его выполнения нужно правильно ответить на все вопросы.</p>
+            <p>Чтобы выполнить задание, нужно правильно ответить на все вопросы.</p>
+            <MandatoryTaskNote />
           </div>
           <section class="crossword-rules surface" :style="art(rulesArt)" aria-labelledby="rules-title">
             <h2 id="rules-title">Правила</h2>
@@ -180,7 +182,7 @@ onBeforeUnmount(() => { observer?.disconnect(); cancelAnimationFrame(resizeFrame
               <li><span :style="{ backgroundImage: cssUrl(numberArt) }">3</span><p>Когда заполните весь кроссворд, нажмите «Проверить кроссворд».</p></li>
             </ol>
           </section>
-          <AppButton class="crossword-button start-button task-action" @click="started = true"><span>Начать кроссворд</span></AppButton>
+          <AppButton class="crossword-button start-button task-action" @click="started = true"><span>Разгадать кроссворд</span></AppButton>
         </template>
         <div v-else class="crossword-game" :class="{ completed, 'is-expanded': expanded }" :aria-busy="saving">
           <AppButton class="crossword-button outline task-action" @click="started = false">← К описанию задания</AppButton>
@@ -246,8 +248,7 @@ button { cursor: pointer; font-family: inherit; letter-spacing: 0; }
 h1 { margin: 0; color: var(--color-ink); font: 500 28px/30px var(--font-display); letter-spacing: 0; }
 .crossword-badge { width: 140px; height: 25px; display: flex; align-items: center; justify-content: center; margin-top: 11px; color: var(--color-cream); font-size: 11px; line-height: 13px; background-repeat: no-repeat; }
 .notice, .crossword-copy { margin-top: 24px; color: #836045; }
-.crossword-copy p { margin: 0 0 20px; }
-.crossword-copy .mandatory { margin-bottom: 0; color: var(--color-action); font-size: 12px; line-height: 18px; }
+.crossword-copy { display: grid; gap: 20px; }
 .surface { position: relative; isolation: isolate; }
 .surface::before { content: ''; position: absolute; inset: -.5px; z-index: -1; pointer-events: none; border: 12px solid transparent; border-image: var(--surface-art) 12 fill / 12px stretch; }
 .crossword-rules { margin-top: 28px; padding: 16px; }

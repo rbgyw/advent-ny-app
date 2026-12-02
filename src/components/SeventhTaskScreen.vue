@@ -2,6 +2,7 @@
 import TaskContainer from './ui/TaskContainer.vue';
 import CalendarReturnButton from './ui/CalendarReturnButton.vue';
 import TaskDateLabel from './ui/TaskDateLabel.vue';
+import MandatoryTaskNote from './ui/MandatoryTaskNote.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import PopupDialog from './PopupDialog.vue';
 import TaskAttachments from './TaskAttachments.vue';
@@ -170,7 +171,8 @@ function submit() {
         <template v-else>
           <div class="sport-copy sport-intro">
             <p>«Мышление долголетия» начинается с привычек, которые помогают оставаться активными. Сегодня нас ждет спортивное задание.</p>
-            <p>На выбор есть 3 уровня: базовый, продвинутый и командный челлендж. Для выполнения обязательного задания достаточно пройти один из них.</p>
+            <p>На выбор есть 3 уровня: базовый, продвинутый и командный челлендж. Чтобы выполнить задание, достаточно пройти один из них.</p>
+            <MandatoryTaskNote />
           </div>
           <p class="sport-warning">Внимательно прочитайте подсказки: <span>после выбора поменять уровень уже не получится!</span></p>
           <p v-if="saveError" class="sport-error" role="alert">{{ saveError }}</p>

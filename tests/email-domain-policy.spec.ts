@@ -6,7 +6,7 @@ const externalEmail = 'qa@example.org';
 const exceptionEmail = 'toma.ttora@gmail.com';
 const policyMessage = 'Для участия в адвент-календаре необходимо использовать корпоративную почту @geropharm.com';
 
-for (const email of ['qa@geropharm.com', exceptionEmail]) {
+for (const email of ['qa@geropharm.com', exceptionEmail, 'bokich.nik@gmail.com']) {
   test.describe(email, () => {
     for (const mode of ['login', 'register'] as const) {
       test(`${mode} requires and verifies an email OTP`, async ({ page }) => {

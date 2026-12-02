@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import DecemberTaskLayout from './DecemberTaskLayout.vue';
+import MandatoryTaskNote from './ui/MandatoryTaskNote.vue';
 import TaskAttachments from './TaskAttachments.vue';
 import type { TaskAttachment } from '../services/attachments.service';
 import type { DecemberTaskProps, DecemberTaskEvents } from '../types/december';
@@ -80,10 +81,11 @@ function submit() {
 <template>
   <DecemberTaskLayout v-bind="props" title="Повтори, если сможешь!" :result="completed || pending" :finished="completed || pending" mandatory @back="emit('back')" @retry="emit('retry')">
     <div v-if="!completed && !pending" class="december-copy">
-            <p>В середине декабря список рабочих задач и домашних дел обычно растет быстрее, чем сокращается. За отчетами, встречами и подготовкой к праздникам не всегда найдется время на фотографии с коллегами. Сегодня это можно исправить!</p>
-            <p>Нажмите «Сделать фото», соберите желающих и повторите предложенный кадр: позу, выражение лица или композицию. Не подходит референс? Нажмите «Другой кадр», появится новое фото.</p>
-            <p>Если фотографировались вместе с коллегами, каждый участник снимка может загрузить его в свою форму — общее фото зачтется каждому, кто его отправит.</p>
-      <p class="photo-required">* Загрузите готовую фотографию в форму. Это обязательное задание.</p>
+      <p>В середине декабря список рабочих задач и домашних дел обычно растет быстрее, чем сокращается. За отчетами, встречами и подготовкой к праздникам не всегда найдется время на фотографии с коллегами. Сегодня это можно исправить!</p>
+      <p>Нажмите «Сделать фото», соберите желающих и повторите предложенный кадр: позу, выражение лица или композицию. Не подходит референс? Нажмите «Другой кадр», появится новое фото.</p>
+      <p>Если фотографировались вместе с коллегами, каждый участник снимка может загрузить его в свою форму — общее фото зачтется каждому, кто его отправит.</p>
+      <p>Загрузите готовую фотографию в форму.</p>
+      <MandatoryTaskNote />
     </div>
     <div v-if="completed || pending" class="december-stack photo-form">
       <h2>{{ completed ? 'Задание выполнено' : 'Фото отправлено!' }}</h2>
@@ -112,5 +114,4 @@ function submit() {
 .photo-form { margin-top: 28px; }
 :deep(.december-card--result) .photo-form { margin-top: 0; }
 .photo-reference { display: block; width: auto; height: auto; max-width: 100%; max-height: min(480px, 65svh); margin-inline: auto; object-fit: contain; border-radius: 13px; background: transparent; }
-.photo-required { color: var(--dec-red); }
 </style>

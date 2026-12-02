@@ -2,6 +2,7 @@
 import AppButton from './ui/AppButton.vue';
 import PageLayout from './ui/PageLayout.vue';
 import AppHeader from './ui/AppHeader.vue';
+import SupportDialog from './SupportDialog.vue';
 import { computed, nextTick, ref, watch } from 'vue'
 import brand from '../assets/verification/0-imgBrandWordmark.svg'
 import back from '../assets/verification/0-imgIconBack.svg'
@@ -31,6 +32,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ submit: [code: string]; resend: []; back: []; edit: [] }>()
 const digits = ref<string[]>(Array(6).fill(''))
+const supportDialog = ref<InstanceType<typeof SupportDialog>>()
 const inputs = ref<HTMLInputElement[]>([])
 const localError = ref('')
 const message = computed(() => localError.value || props.error)
@@ -147,8 +149,13 @@ watch(() => props.resendSucceeded, () => {
           {{ resending ? 'Отправляем…' : remaining ? `Отправить повторно через ${remaining} с` : 'Отправить код повторно' }}
         </AppButton>
         <p class="verification-status" role="status">{{ resendSucceeded && remaining && sent && !error ? 'Новый код отправлен на вашу почту.' : '' }}</p>
+        <p class="verification-support">
+          Не получается войти?
+          <AppButton class="verification-support-button" type="button" aria-haspopup="dialog" @click="supportDialog?.showModal()">Написать в поддержку</AppButton>
+        </p>
       </section>
     </div>
+    <SupportDialog ref="supportDialog" />
   </PageLayout>
 </template>
 
@@ -178,6 +185,9 @@ watch(() => props.resendSucceeded, () => {
 .verification-resend:disabled { cursor: default; opacity: .7; }
 .verification-status:empty { display: none; }
 .verification-status { margin-top: 6px; color: #836045; font-size: 12px; line-height: 18px; text-align: center; }
+.verification-support { margin-top: 6px; font-size: 13px; line-height: 18px; text-align: center; }
+.verification-support-button { padding: 3px 0; border: 0; background: transparent; color: var(--color-action); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.verification-support-button:hover { color: var(--color-action-hover); }
 @media (max-width: 359px) {
   .verification-card { padding-inline: 20px; }
   .verification-line-break { display: none; }
