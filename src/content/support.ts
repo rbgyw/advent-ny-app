@@ -1,1 +1,1 @@
-export const supportMailto = 'mailto:support@geropharm-advent.ru';
+export const supportEmail = 'support@geropharm-advent.ru';

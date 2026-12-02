@@ -8,12 +8,12 @@ import AppButton from '../components/ui/AppButton.vue';
 import PageLayout from '../components/ui/PageLayout.vue';
 import DesignCanvas from '../components/ui/DesignCanvas.vue';
 import MobileCalendarFlurries from '../components/MobileCalendarFlurries.vue';
+import SupportDialog from '../components/SupportDialog.vue';
 import { computed, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, shallowRef, watch, type VNodeRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCalendarStore } from '../stores/calendar'
-import { supportMailto } from '../content/support'
 import { shortCalendarDate, canOpenAssignment, calendarWindowLabel, calendarWindowBounds, calendarDesktopWindowBounds, isMandatoryCalendarDay, isPhotoReviewPending } from '../utils/calendar'
 import '../assets/calendar/calendar-fonts.css'
 import completedCircle from '../assets/calendar/451730f3-8fe7-403b-be98-c03b022d0574.svg'
@@ -52,6 +52,7 @@ const waitingForAssignments = computed(() => calendarStore.loading && calendarSt
 const { user, loading, error } = storeToRefs(authStore)
 const { today } = useCampaignClock()
 const menu = ref<HTMLDetailsElement | null>(null)
+const supportDialog = ref<InstanceType<typeof SupportDialog>>()
 const scene = ref<HTMLElement>()
 const titleLoad = new AbortController()
 const houseImage = shallowRef<HTMLImageElement>()
@@ -131,6 +132,10 @@ function closeMenu() {
     menu.value.querySelector('summary')?.focus()
   }
 }
+function openSupport() {
+  closeMenu()
+  void supportDialog.value?.showModal()
+}
 function dismissMenuOutside(event: PointerEvent) {
   const panel = menu.value
   if (panel?.open && event.target instanceof Node && !panel.contains(event.target)) {
@@ -167,6 +172,7 @@ function activate() {
 function deactivate() {
   active = false
   if (menu.value) menu.value.open = false
+  supportDialog.value?.close()
   document.removeEventListener('visibilitychange', refreshVisibleCalendar)
   document.removeEventListener('pointerdown', dismissMenuOutside)
   desktopMedia.removeEventListener('change', updateDesktop)
@@ -215,7 +221,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
           <nav class="calendar-menu-panel" aria-label="Меню календаря">
             <p v-if="user?.email" class="calendar-account">{{ user.email }}</p>
             <RouterLink to="/rules">Правила участия</RouterLink>
-            <a :href="supportMailto">Поддержка</a>
+            <AppButton type="button" aria-haspopup="dialog" @click="openSupport">Поддержка</AppButton>
             <AppButton type="button" :disabled="loading" @click="handleLogout">{{ loading ? 'Выходим…' : 'Выйти из аккаунта' }}</AppButton>
           </nav>
         </details>
@@ -261,6 +267,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
       </div>
       <div class="calendar-ground-front" aria-hidden="true"><img :src="desktop ? snowFront : mobileGround" alt="" /></div>
     </div>
+    <SupportDialog ref="supportDialog" />
   </PageLayout>
 </template>
 
