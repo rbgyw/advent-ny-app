@@ -2,6 +2,7 @@
 import TaskContainer from './ui/TaskContainer.vue';
 import CalendarReturnButton from './ui/CalendarReturnButton.vue';
 import TaskDateLabel from './ui/TaskDateLabel.vue';
+import MandatoryTaskNote from './ui/MandatoryTaskNote.vue';
 import { useElementRef } from '../composables/useElementRef';
 import AppButton from './ui/AppButton.vue';
 import TaskLayout from './ui/TaskLayout.vue';
@@ -192,7 +193,8 @@ function backFromResult() {
         <template v-else>
           <div class="nonogram-intro">
             <p>Создайте изображение без карандашей и красок — с помощью логики! В японском кроссворде цифры по краям поля подсказывают, какие клетки нужно закрасить.</p>
-            <p>Ознакомьтесь с правилами, заполните поле — и узнайте, какая картинка в нем спрятана. Это обязательное задание для получения приза.</p>
+            <p>Ознакомьтесь с правилами, заполните поле — и узнайте, какая картинка в нем спрятана.</p>
+            <MandatoryTaskNote />
           </div>
 
           <details class="nonogram-rules">

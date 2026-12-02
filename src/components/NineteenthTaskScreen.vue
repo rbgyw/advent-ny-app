@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import DecemberTaskLayout from './DecemberTaskLayout.vue';
+import MandatoryTaskNote from './ui/MandatoryTaskNote.vue';
 import ImageSearchBoard from './ImageSearchBoard.vue';
 import type { DecemberTaskEvents, DecemberTaskProps } from '../types/december';
 import { freshSearch, isSearchHit, remainingSearchSeconds, restoreSearch, searchAttempts, settleSearch, startSearch, type SearchPoint, type SearchProgress } from '../utils/podzhik';
@@ -206,7 +207,7 @@ function retryImage() {
           <p>Знакомьтесь, Поджик — персонаж ГЕРОФАРМ, символизирующий поджелудочную железу. Он помогает рассказывать о сахарном диабете и важности заботы о здоровье.</p>
           <p>Поджика можно встретить в книге «Лисёна-сластёна», в детской поликлинике в Серпухове и даже в виде мягкой игрушки. А сегодня он спрятался на картинке — попробуйте его найти!</p>
           <p>Сначала рассмотрите персонажа на образце и запомните его приметы. Затем нажмите «Начать»: на поиски будет 1 минута. Всего доступно 5 попыток.</p>
-          <p><em>Это обязательное задание для получения подарка.</em></p>
+          <MandatoryTaskNote />
         </div>
         <figure class="podzhik-sample december-panel">
           <img :src="sample" width="104" height="159" alt="Белый пушистый Поджик с голубыми глазами, красным сердечком и красными ножками" />

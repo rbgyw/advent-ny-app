@@ -3,6 +3,7 @@ import TaskContainer from './ui/TaskContainer.vue';
 import CalendarReturnButton from './ui/CalendarReturnButton.vue';
 import AdventPopup from './AdventPopup.vue';
 import TaskDateLabel from './ui/TaskDateLabel.vue';
+import MandatoryTaskNote from './ui/MandatoryTaskNote.vue';
 import FeedbackState from './ui/FeedbackState.vue';
 import { useElementRef } from '../composables/useElementRef';
 import LoadingState from './ui/LoadingState.vue';
@@ -171,7 +172,7 @@ function submit() {
             <p>Ответы на подсказки становятся словами в подсказках следующего уровня. Разгадывайте их слой за слоем, пока не раскроете всю цепочку.</p>
             <p>Если вы знаете любое слово, загаданное в квадратных скобках, — введите его в строку, и оно встанет на своё место. Когда разгадаете все слова, на экране появится зашифрованная фраза — позиционирование компании.</p>
             <p>Если какое-то слово не получается разгадать, загляните в ГЕРОФАРМ LIFE в <a href="https://t.me/+7ZwglYFwmIU3OGRi" target="_blank" rel="noopener noreferrer">Telegram</a> и <a href="https://max.ru/join/d-gd069xb3KizIdnYoydwqaBFBRk5kmEGGfmVGK5YMc" target="_blank" rel="noopener noreferrer">MAX</a> — сегодня там появятся подсказки.</p>
-            <p>Это обязательное задание для получения подарка.</p>
+            <MandatoryTaskNote />
           </div>
           <section class="raskobki-chain" aria-labelledby="raskobki-chain-title">
             <AppHeader class="raskobki-chain-header">

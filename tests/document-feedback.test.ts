@@ -12,7 +12,7 @@ it('keeps a crossing letter out of an unanswered word field while the grid still
   const view = mount(FourthTaskScreen, { props: {
     assignment: assignment(), day: 4, loading: false, saving: false,
   }, global: { stubs: { AdventPopup: true } } });
-  await view.findAll('button').find(button => button.text() === 'Начать кроссворд')!.trigger('click');
+  await view.findAll('button').find(button => button.text() === 'Разгадать кроссворд')!.trigger('click');
   await view.get('#crossword-answer').setValue('КАРАНТИН');
   await view.get('form').trigger('submit');
   await view.get('[data-cell="1:1"]').trigger('click');

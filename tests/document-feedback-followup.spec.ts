@@ -34,7 +34,7 @@ for (const day of [1, 2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 17, 19, 20, 21]) {
 test('crossword cells select questions without any text input or caret', async ({ page }) => {
   await mockBackend(page);
   await page.goto('/task/3');
-  await page.getByRole('button', { name: 'Начать кроссворд', exact: true }).click();
+  await page.getByRole('button', { name: 'Разгадать кроссворд', exact: true }).click();
   const cell = page.locator('[data-cell="1:1"]');
   await cell.click();
   await expect(page.locator('#active-clue-title')).toContainText('Вопрос 3');

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mockBackend, userId } from './fixture';
+import { mandatoryCalendarDays } from '../src/utils/calendar';
 import { guidingStars } from '../src/content/guiding-star';
 import { createGuidingStarProgress } from '../src/utils/guiding-star';
 
@@ -32,15 +33,32 @@ for (const width of [393, 1440]) {
   });
 }
 
-test('rules and task copy match the requested wording and emphasis', async ({ page }) => {
+test('rules and crossword copy match the requested wording and emphasis', async ({ page }) => {
   await mockBackend(page);
   await page.goto('/rules');
   await expect(page.locator('.rules-card strong').filter({ hasText: 'С 1 по 25 декабря' })).toHaveCSS('font-weight', '700');
   await page.goto('/task/3');
   await expect(page.locator('.crossword-rules li').nth(1)).toContainText('Введите загаданное слово в поле ответа и нажмите кнопку «Вставить в сетку».');
-  await page.goto('/task/11');
-  await expect(page.getByText('Это обязательное задание для получения приза.', { exact: true })).toHaveCSS('color', 'rgb(167, 40, 11)');
 });
+
+for (const day of mandatoryCalendarDays) {
+  test(`mandatory task ${day} has a separate highlighted note`, async ({ page }) => {
+    await mockBackend(page);
+    await page.goto(`/task/${day}`);
+    const note = page.locator('p.mandatory-task-note');
+    const copy = note.getByText('Это обязательное задание для получения подарка.', { exact: true });
+    const star = note.locator('[aria-hidden="true"]');
+    await expect(copy).toBeVisible();
+    await expect(copy).toHaveCSS('font-weight', '700');
+    await expect(star).toHaveText('*');
+    await expect(star).toHaveCSS('color', 'rgb(167, 40, 11)');
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const gap = await note.evaluate(el => el.getBoundingClientRect().top - el.previousElementSibling!.getBoundingClientRect().bottom);
+      expect(gap).toBeGreaterThanOrEqual(16);
+    }
+  });
+}
 
 for (const reduced of [false, true]) {
   test(`wizard card moves to its country and lifts (reduced motion: ${reduced})`, async ({ page }) => {
