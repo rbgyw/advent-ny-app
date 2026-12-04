@@ -38,7 +38,6 @@ export interface AdminMaterial {
   level: SportLevel | null
   full_name: string
   email: string
-  selected: boolean
   approved_at: string | null
   approved_by: string | null
   auto_complete_at: string | null
@@ -46,7 +45,7 @@ export interface AdminMaterial {
   attachments: AdminAttachment[]
 }
 
-export type AdminStats = Record<'submitted' | 'completed' | 'attachments' | 'selected' |
+export type AdminStats = Record<'submitted' | 'completed' | 'attachments' |
   'basic' | 'advanced' | 'team' | 'auto_pending' | 'auto_due' | 'manual_pending' | 'approved', number>
 
 export interface AdminFilters {
@@ -56,7 +55,6 @@ export interface AdminFilters {
   p_to?: string | null
   p_status?: 'completed' | 'incomplete' | null
   p_attachments?: boolean | null
-  p_selected?: boolean | null
   p_level?: SportLevel | null
   p_review?: Review | null
 }
@@ -81,7 +79,7 @@ export interface AdminLog {
   happened_at: string
   result: 'applied' | 'authorized'
   actor: string | null
-  metadata: { selected?: boolean; scope?: ExportScope; format?: ExportFormat }
+  metadata: { scope?: ExportScope; format?: ExportFormat }
 }
 
 export type ExportScope = 'task' | 'filtered' | 'selected' | 'participant'

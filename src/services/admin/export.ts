@@ -1,4 +1,3 @@
-import { Zip, ZipPassThrough, strToU8 } from 'fflate'
 import type { AdminMaterial, AdminQuery, ExportFormat, ExportScope } from '../../types/admin'
 import { AdminError, adminApi, attachmentLinks } from './api'
 import { completionLabel, levelLabel, materialText, reviewNames, taskName, timeLabel } from './presentation'
@@ -12,10 +11,12 @@ export const exportLimits = {
   concurrent: 3,
 }
 
+const utf8 = new TextEncoder()
+
 const csvHeader = [
   'ФИО', 'Email', 'Дата задания', 'Задание', 'Отправлено (МСК)', 'Текст ответа',
   'Уровень', 'Выполнение', 'Модерация', 'Одобрено (МСК)', 'Одобрил',
-  'Отобрано', 'Вложения', 'Имена файлов',
+  'Вложения', 'Имена файлов',
 ]
 
 export function csvCell(value: string | number) {
@@ -29,7 +30,7 @@ export function responsesCsv(rows: AdminMaterial[]) {
   const lines = rows.map(row => [
     row.full_name, row.email, row.available_date, taskName(row), timeLabel(row.submitted_at), materialText(row),
     levelLabel(row.level), completionLabel(row), reviewNames[row.review], row.approved_at ? timeLabel(row.approved_at) : '',
-    row.approved_by ?? '', row.selected ? 'Да' : 'Нет', row.attachments.length,
+    row.approved_by ?? '', row.attachments.length,
     row.attachments.map(file => file.name).join(', '),
   ])
   return '\uFEFF' + [csvHeader, ...lines].map(line => line.map(csvCell).join(';')).join('\r\n') + '\r\n'
@@ -58,7 +59,7 @@ async function collect(query: AdminQuery, signal: AbortSignal, progress: (messag
       throw new ExportLimit(limitMessage)
     }
     for (const row of result.rows) {
-      textBytes += strToU8(materialText(row)).byteLength
+      textBytes += utf8.encode(materialText(row)).byteLength
       if (textBytes > exportLimits.textBytes) throw new ExportLimit(limitMessage)
       rows.push(row)
     }
@@ -153,26 +154,24 @@ export async function runAdminExport(
   if (jobs.length > exportLimits.files || knownBytes > exportLimits.bytes ||
     jobs.some(job => (job.file.size ?? 0) > exportLimits.fileBytes)) throw new ExportLimit(limitMessage)
 
-  const blobs: BlobPart[] = []
-  let archiveError: Error | null = null
-  const zip = new Zip((error, data) => {
-    if (error) archiveError = error
-    else blobs.push(new Uint8Array(data))
-  })
-  function add(path: string, data: Uint8Array) {
-    const file = new ZipPassThrough(path)
-    zip.add(file)
-    file.push(data, true)
+  let createArchive: typeof import('./zip').createArchive
+  try {
+    ({ createArchive } = await import('./zip'))
+  } catch {
+    signal.throwIfAborted()
+    throw new Error('Модуль ZIP не загрузился. Для локального запуска выполните npm ci и перезапустите Vite.')
   }
+  signal.throwIfAborted()
+  const archive = createArchive()
 
   const failures: string[] = []
   let actualBytes = 0
   try {
     for (const day of new Set(rows.map(row => row.day))) {
       const taskRows = rows.filter(row => row.day === day)
-      add(`${zipRoot(taskRows[0]!)}/responses.csv`, strToU8(responsesCsv(taskRows)))
+      archive.add(`${zipRoot(taskRows[0]!)}/responses.csv`, utf8.encode(responsesCsv(taskRows)))
     }
-    for (const row of rows) add(`${folder(row)}/response.txt`, strToU8(materialText(row)))
+    for (const row of rows) archive.add(`${folder(row)}/response.txt`, utf8.encode(materialText(row)))
 
     for (let start = 0; start < jobs.length; start += exportLimits.concurrent) {
       signal.throwIfAborted()
@@ -202,19 +201,17 @@ export async function runAdminExport(
         }
         actualBytes += result.value.byteLength
         if (actualBytes > exportLimits.bytes) throw new ExportLimit(limitMessage)
-        add(job.path, result.value)
+        archive.add(job.path, result.value)
       }
       progress(`Обработано фотографий: ${Math.min(start + batch.length, jobs.length)} из ${jobs.length}`)
     }
-    if (failures.length) add('errors.txt', strToU8(
+    if (failures.length) archive.add('errors.txt', utf8.encode(
       `Не удалось скачать следующие фотографии (${failures.length}):\n\n${failures.join('\n')}\n`,
     ))
     signal.throwIfAborted()
-    zip.end()
-    if (archiveError) throw archiveError
-    download(new Blob(blobs, { type: 'application/zip' }), `${name}${failures.length ? '-partial' : ''}.zip`)
+    download(archive.finish(), `${name}${failures.length ? '-partial' : ''}.zip`)
     return { rows: rows.length, failures: failures.length }
   } finally {
-    zip.terminate()
+    archive.terminate()
   }
 }

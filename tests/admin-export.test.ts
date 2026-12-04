@@ -29,6 +29,7 @@ describe('manager exports', () => {
   it('writes Cyrillic with BOM and escapes multiline fields and formulas for Excel', () => {
     const csv = responsesCsv([material(1, { full_name: ' =1+1' })])
     expect(csv.charCodeAt(0)).toBe(0xfeff)
+    expect(csv).not.toContain('Отобрано')
     expect(csv).toContain('"\' =1+1"')
     expect(csv).toContain('"Ответ: ""Зима""\nЁлка"')
     for (const formula of ['+1', '-1', '@A1', '\tcmd', '\ncmd', '  =1', '\u200B＝2']) {
@@ -42,10 +43,10 @@ describe('manager exports', () => {
       .mockResolvedValueOnce({ rows: rows.slice(50), total: null })
     const output = vi.fn<(blob: Blob, name: string) => void>()
     const controller = new AbortController()
-    await expect(runAdminExport({ p_task_id: 3, p_selected: true }, 'filtered', 'csv', controller.signal, vi.fn(), output))
+    await expect(runAdminExport({ p_task_id: 3, p_attachments: true }, 'filtered', 'csv', controller.signal, vi.fn(), output))
       .resolves.toEqual({ rows: 51, failures: 0 })
     expect(adminApi.page).toHaveBeenLastCalledWith({
-      p_task_id: 3, p_selected: true, p_limit: 50, p_export: true, p_after: rows[49]?.id,
+      p_task_id: 3, p_attachments: true, p_limit: 50, p_export: true, p_after: rows[49]?.id,
     }, controller.signal)
     expect(await output.mock.calls[0]?.[0].text()).toContain('Анна Иванова')
     expect(output.mock.calls[0]?.[1]).toBe('advent-2026-task-04.csv')

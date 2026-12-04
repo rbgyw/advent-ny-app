@@ -29,22 +29,21 @@ const search = ref({ p_name: '', p_email: '' })
 const allPageChosen = computed(() => rows.value.length > 0 && rows.value.every(row => checked.has(row.id)))
 const pages = computed(() => Math.max(1, Math.ceil(total.value / size.value)))
 const sport = computed(() => active.value?.slug === 'task-07')
-const taskStats = {
+const materialStats = {
   submitted: 'Прислали материалы',
-  completed: 'Выполнили задание',
   attachments: 'Получено вложений',
-  selected: 'Отобрано',
 } as const
 const sportStats = {
+  ...materialStats,
   basic: 'Базовый',
   advanced: 'Ровно 25 кило',
   team: 'Командный баланс',
   auto_pending: 'Ожидают автозачёта',
-  auto_due: 'Срок автозачёта наступил',
+  completed: 'Зачтено',
   manual_pending: 'Ожидают модерации',
   approved: 'Одобрено командных работ',
 } as const
-const statsLabels = computed(() => sport.value ? { ...taskStats, ...sportStats } : taskStats)
+const statsLabels = computed(() => sport.value ? sportStats : { ...materialStats, completed: 'Выполнили задание' })
 
 const detailsDialog = ref<HTMLDialogElement>()
 const details = ref<AdminMaterial>()
@@ -62,6 +61,7 @@ const approveDialog = ref<HTMLDialogElement>()
 const awaitingApproval = ref<AdminMaterial>()
 const actionBusy = ref(false)
 const log = ref<AdminLog[]>()
+const visibleLog = computed(() => log.value?.filter(entry => entry.action !== 'select_material'))
 const logShown = ref(false)
 const logLoading = ref(false)
 const exportScope = ref<ExportScope>('filtered')
@@ -73,6 +73,7 @@ const now = ref(Date.now())
 const previewUrls = reactive(new Map<string, string>())
 const unavailable = reactive(new Set<string>())
 const pendingPreviews = new Set<string>()
+const originalPreviews = new Set<string>()
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 let currentPreview: AbortController | undefined
 let currentPage: AbortController | undefined
@@ -100,7 +101,7 @@ function clearSensitiveData() {
   personRows.value = undefined
   details.value = person.value = awaitingApproval.value = undefined
   stats.value = log.value = undefined
-  checked.clear()
+  clearChecked()
 }
 
 function showFailure(error: unknown, fallback = 'Не удалось выполнить действие. Попробуйте ещё раз.') {
@@ -141,7 +142,7 @@ function selectTask(task: AdminTask | undefined) {
     filters.value.p_level = null
     filters.value.p_review = null
   }
-  checked.clear()
+  clearChecked()
   page.value = 0
   void loadStats()
   if (!resetScopedFilters) void loadPage()
@@ -175,7 +176,6 @@ async function loadPage() {
   loading.value = true
   message.value = ''
   rows.value = []
-  stopPreviews()
   try {
     const result = await adminApi.page({
       p_task_id: active.value.id, ...query, p_limit: size.value, p_offset: size.value * page.value,
@@ -220,7 +220,7 @@ watch(() => [filters.value.p_name, filters.value.p_email], () => {
   }, 300)
 })
 watch(() => [filters.value.p_from, filters.value.p_to, filters.value.p_status, filters.value.p_attachments,
-  filters.value.p_selected, filters.value.p_level, filters.value.p_review, size.value], resetPage)
+  filters.value.p_level, filters.value.p_review, size.value], resetPage)
 
 function pageStep(delta: number) {
   page.value += delta
@@ -232,8 +232,18 @@ function toggleChecked(id: string, selected: boolean) {
     message.value = 'Можно выбрать до 500 материалов. Выгрузите их частями.'
     return
   }
-  if (selected) checked.add(id)
-  else checked.delete(id)
+  if (selected) {
+    checked.add(id)
+    exportScope.value = 'selected'
+  } else {
+    checked.delete(id)
+    if (!checked.size) clearChecked()
+  }
+}
+
+function clearChecked() {
+  checked.clear()
+  if (exportScope.value === 'selected') exportScope.value = 'filtered'
 }
 
 function stopPreviews() {
@@ -242,6 +252,7 @@ function stopPreviews() {
   currentPreview?.abort()
   currentPreview = undefined
   pendingPreviews.clear()
+  originalPreviews.clear()
   previewUrls.clear()
   unavailable.clear()
 }
@@ -252,23 +263,40 @@ function queuePreview(id: string) {
   if (!previewTimer && !currentPreview) previewTimer = setTimeout(() => void flushPreviews(), 70)
 }
 
+// Storage image transformations are optional. Reuse the signed original for
+// a scaled preview when a transformed image is missing or fails to load.
+function queueOriginalPreview(id: string) {
+  previewUrls.delete(id)
+  if (originalPreviews.has(id)) {
+    unavailable.add(id)
+    return
+  }
+  originalPreviews.add(id)
+  queuePreview(id)
+}
+
 async function flushPreviews() {
   previewTimer = undefined
   const controller = new AbortController()
   currentPreview = controller
   try {
     while (pendingPreviews.size && !controller.signal.aborted) {
-      const ids = [...pendingPreviews].slice(0, 30)
+      const pending = [...pendingPreviews]
+      const original = originalPreviews.has(pending[0]!)
+      const ids = pending.filter(id => originalPreviews.has(id) === original).slice(0, 30)
       ids.forEach(id => pendingPreviews.delete(id))
       try {
-        const result = await attachmentLinks(ids, 'preview', controller.signal)
+        const result = await attachmentLinks(ids, original ? 'original' : 'preview', controller.signal)
         controller.signal.throwIfAborted()
         Object.entries(result.links).forEach(([id, url]) => previewUrls.set(id, url))
-        result.missing.forEach(id => unavailable.add(id))
+        result.missing.forEach(queueOriginalPreview)
       } catch (error) {
         if (controller.signal.aborted) return
-        ids.forEach(id => unavailable.add(id))
-        if (error instanceof AdminError && error.kind !== 'request') showFailure(error)
+        if (error instanceof AdminError && error.kind !== 'request') {
+          showFailure(error)
+          return
+        }
+        ids.forEach(queueOriginalPreview)
       }
     }
   } finally {
@@ -280,6 +308,20 @@ async function showDetails(row: AdminMaterial) {
   details.value = row
   await nextTick()
   detailsDialog.value?.showModal()
+}
+
+function resetClosedDetails() {
+  if (detailsDialog.value?.open) return
+  details.value = undefined
+  stopPreviews()
+}
+
+function resetClosedPerson() {
+  if (personDialog.value?.open) return
+  currentPerson?.abort()
+  person.value = undefined
+  personRows.value = undefined
+  stopPreviews()
 }
 
 async function showPerson(row: AdminMaterial) {
@@ -366,24 +408,6 @@ async function approve() {
   }
 }
 
-async function toggleSelection(row: AdminMaterial) {
-  if (actionBusy.value) return
-  actionBusy.value = true
-  message.value = success.value = ''
-  try {
-    const selected = await adminApi.select(row.task_id, row.id, !row.selected)
-    if (lifetime.signal.aborted) return
-    row.selected = selected
-    if (details.value?.id === row.id) details.value.selected = selected
-    success.value = selected ? 'Материал отобран для публикации.' : 'Отметка снята.'
-    await refresh()
-  } catch (error) {
-    showFailure(error)
-  } finally {
-    actionBusy.value = false
-  }
-}
-
 async function loadLog() {
   if (!active.value) return
   currentLog?.abort()
@@ -444,12 +468,6 @@ async function exportMaterials(scope: ExportScope, format: ExportFormat, userId?
     exportBusy.value = false
     if (logShown.value && !lifetime.signal.aborted) void loadLog()
   }
-}
-
-function reviewLabel(row: AdminMaterial) {
-  const due = row.auto_complete_at ? Date.parse(row.auto_complete_at) : 0
-  if (row.review === 'auto_pending' && due <= now.value) return reviewNames.auto_due
-  return reviewNames[row.review]
 }
 
 function remaining(row: AdminMaterial) {
@@ -530,7 +548,7 @@ onBeforeUnmount(() => {
 
       <template v-if="active">
         <dl v-if="stats" class="manager-counts" aria-label="Статистика задания">
-          <div v-for="(label, key) in statsLabels" :key="key"><dt>{{ label }}</dt><dd>{{ stats[key] }}</dd></div>
+          <div v-for="(label, key) in statsLabels" :key="key"><dt>{{ label }}</dt><dd>{{ key === 'auto_pending' ? stats.auto_pending + stats.auto_due : stats[key] }}</dd></div>
         </dl>
 
         <section class="manager-panel manager-stack" aria-labelledby="filters-title">
@@ -547,21 +565,22 @@ onBeforeUnmount(() => {
             <span class="manager-muted">Даты и время указаны по Москве</span>
           </div>
           <div class="manager-row">
-            <label>Выгрузить
-              <select v-model="exportScope">
+            <label><span id="manager-export-scope-label">Выгрузить</span>
+              <select v-model="exportScope" aria-labelledby="manager-export-scope-label">
                 <option value="filtered">По фильтрам</option>
                 <option value="selected">Выбранные ({{ checked.size }})</option>
                 <option value="task">Всё задание</option>
               </select>
             </label>
-            <label>Формат<select v-model="exportFormat"><option value="csv">CSV</option><option value="zip">ZIP</option></select></label>
+            <label><span id="manager-export-format-label">Формат</span>
+              <select v-model="exportFormat" aria-labelledby="manager-export-format-label"><option value="csv">CSV</option><option value="zip">ZIP</option></select>
+            </label>
             <button class="manager-primary" type="button" :disabled="exportBusy || (exportScope === 'selected' && !checked.size)"
               @click="exportMaterials(exportScope, exportFormat)">Выгрузить</button>
             <button v-if="exportBusy" type="button" @click="currentExport?.abort()">Отменить выгрузку</button>
-            <button v-if="checked.size" type="button" @click="checked.clear()">Снять выбор</button>
+            <button v-if="checked.size" type="button" @click="clearChecked">Снять выбор</button>
             <p v-if="exportBusy || (exportProgress && !success)" class="manager-muted" role="status">{{ exportProgress }}</p>
           </div>
-          <p class="manager-muted">Перед публикацией проверьте согласие участника.</p>
           <p v-if="loading" role="status">Загружаем материалы…</p>
           <p v-else-if="!rows.length">Материалы не найдены.</p>
 
@@ -572,7 +591,7 @@ onBeforeUnmount(() => {
                   <th scope="col"><input type="checkbox" :checked="allPageChosen" aria-label="Выбрать всю страницу"
                     @change="rows.forEach(row => toggleChecked(row.id, ($event.target as HTMLInputElement).checked))"></th>
                   <th scope="col">Участник</th><th scope="col">Отправлено</th><th scope="col">Ответ</th>
-                  <th scope="col">Фотографии</th><th scope="col">Статус</th><th scope="col">Для публикации</th><th scope="col">Действия</th>
+                  <th scope="col">Фотографии</th><th scope="col">Статус</th><th scope="col">Просмотр</th>
                 </tr>
               </thead>
               <tbody>
@@ -585,28 +604,15 @@ onBeforeUnmount(() => {
                   </td>
                   <td>{{ timeLabel(row.submitted_at) }}</td>
                   <td class="manager-wide"><p class="manager-answer manager-summary">{{ materialText(row) || '—' }}</p></td>
-                  <td class="manager-wide">
-                    <div v-if="row.attachments.length" class="manager-row">
-                      <span class="manager-muted">{{ row.attachments.length }}</span>
-                      <AdminThumbnail v-for="file in row.attachments" :key="file.id" :file="file"
-                        :url="previewUrls.get(file.id)" :unavailable="unavailable.has(file.id)"
-                        @visible="queuePreview" @open="showPhoto" />
-                    </div>
-                    <span v-else>—</span>
-                  </td>
+                  <td>{{ row.attachments.length }}</td>
                   <td class="manager-wide">
                     <p>{{ completionLabel(row) }}</p>
                     <p v-if="row.level" class="manager-muted">{{ levelLabel(row.level) }}</p>
-                    <p v-if="row.review !== 'completed'" class="manager-muted">{{ reviewLabel(row) }}</p>
-                    <p v-if="row.auto_complete_at && row.status !== 'completed'" class="manager-muted">
+                    <p v-if="row.review !== 'completed'" class="manager-muted">{{ reviewNames[row.review] }}</p>
+                    <p v-if="row.status !== 'completed' && remaining(row)" class="manager-muted">
                       Зачёт с {{ timeLabel(row.auto_complete_at) }} {{ remaining(row) }}
                     </p>
                     <p v-if="row.approved_at" class="manager-muted">{{ timeLabel(row.approved_at) }} · {{ row.approved_by }}</p>
-                  </td>
-                  <td>
-                    <button type="button" :aria-pressed="row.selected" :disabled="actionBusy" @click="toggleSelection(row)">
-                      {{ row.selected ? 'Отобрано' : 'Отобрать' }}
-                    </button>
                   </td>
                   <td>
                     <div class="manager-row">
@@ -634,12 +640,11 @@ onBeforeUnmount(() => {
           <button type="button" :aria-expanded="logShown" @click="toggleLog">Журнал действий по заданию</button>
           <div v-if="logShown">
             <p v-if="logLoading" role="status">Загружаем журнал…</p>
-            <p v-else-if="!log?.length">Действий пока нет.</p>
+            <p v-else-if="!visibleLog?.length">Действий пока нет.</p>
             <ol v-else class="manager-log">
-              <li v-for="entry in log" :key="entry.id">
+              <li v-for="entry in visibleLog" :key="entry.id">
                 {{ timeLabel(entry.happened_at) }} · {{ entry.actor }}
                 {{ entry.action === 'approve_team' ? 'одобрил командную работу'
-                  : entry.action === 'select_material' ? (entry.metadata.selected ? 'отобрал материал' : 'снял отметку')
                   : `запросил выгрузку ${entry.metadata.format?.toUpperCase() ?? ''}` }}
                 <span v-if="entry.material_id" class="manager-muted">· {{ entry.material_id }}</span>
               </li>
@@ -649,18 +654,22 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <dialog ref="detailsDialog" aria-labelledby="details-title">
+    <dialog ref="detailsDialog" aria-labelledby="details-title" @close="resetClosedDetails">
       <div v-if="details" class="manager-stack">
         <div class="manager-row manager-between">
           <h2 id="details-title">Ответ участника</h2><form method="dialog"><button>Закрыть</button></form>
         </div>
         <p class="manager-block">{{ details.full_name }} · {{ details.email }} · {{ timeLabel(details.submitted_at) }}</p>
         <p class="manager-answer">{{ materialText(details) || 'Текстового ответа нет.' }}</p>
-        <button v-for="file in details.attachments" :key="file.id" type="button" @click="showPhoto(file)">{{ file.name }}</button>
+        <div v-if="details.attachments.length" class="manager-gallery" role="group" aria-label="Фотографии">
+          <AdminThumbnail v-for="file in details.attachments" :key="file.id" :file="file"
+            :url="previewUrls.get(file.id)" :unavailable="unavailable.has(file.id)"
+            @visible="queuePreview" @fallback="queueOriginalPreview" @open="showPhoto" />
+        </div>
       </div>
     </dialog>
 
-    <dialog ref="personDialog" aria-labelledby="participant-title" @close="currentPerson?.abort()">
+    <dialog ref="personDialog" aria-labelledby="participant-title" @close="resetClosedPerson">
       <div v-if="person" class="manager-stack">
         <div class="manager-row manager-between">
           <h2 id="participant-title">{{ person.full_name || 'Материалы участника' }}</h2>
@@ -680,7 +689,11 @@ onBeforeUnmount(() => {
             <h2>{{ row.day }} декабря · {{ taskName(row) }}</h2>
             <p class="manager-muted">{{ timeLabel(row.submitted_at) }} · {{ completionLabel(row) }}</p>
             <p class="manager-answer">{{ materialText(row) || 'Текстового ответа нет.' }}</p>
-            <button v-for="file in row.attachments" :key="file.id" type="button" @click="showPhoto(file)">{{ file.name }}</button>
+            <div v-if="row.attachments.length" class="manager-gallery" role="group" aria-label="Фотографии">
+              <AdminThumbnail v-for="file in row.attachments" :key="file.id" :file="file"
+                :url="previewUrls.get(file.id)" :unavailable="unavailable.has(file.id)"
+                @visible="queuePreview" @fallback="queueOriginalPreview" @open="showPhoto" />
+            </div>
           </article>
         </div>
         <p v-else>Материалы не найдены.</p>

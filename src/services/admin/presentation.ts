@@ -8,7 +8,7 @@ const timestamp = new Intl.DateTimeFormat('ru-RU', {
 export const reviewNames: Record<Review, string> = {
   received: 'Материал получен',
   auto_pending: 'Ожидает автоматического зачёта',
-  auto_due: 'Срок зачёта наступил',
+  auto_due: 'Ожидает автоматического зачёта',
   manual_pending: 'Ожидает ручной модерации',
   approved: 'Одобрено',
   completed: 'Выполнено',

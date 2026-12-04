@@ -6,7 +6,7 @@ import { reviewNames } from '../../services/admin/presentation'
 const props = defineProps<{ sport: boolean }>()
 const filters = defineModel<AdminFilters>({ required: true })
 const statuses = computed(() => Object.entries(reviewNames).filter(([key]) =>
-  props.sport ? key !== 'photo_pending' : ['received', 'completed', 'photo_pending'].includes(key)))
+  props.sport ? !['photo_pending', 'auto_due'].includes(key) : ['received', 'completed', 'photo_pending'].includes(key)))
 </script>
 
 <template>
@@ -22,10 +22,6 @@ const statuses = computed(() => Object.entries(reviewNames).filter(([key]) =>
     <label>Вложения
       <select v-model="filters.p_attachments"><option :value="null">Все материалы</option>
         <option :value="true">Есть вложения</option><option :value="false">Без вложений</option></select>
-    </label>
-    <label>Для публикации
-      <select v-model="filters.p_selected"><option :value="null">Все материалы</option>
-        <option :value="true">Отобрано</option><option :value="false">Без отметки</option></select>
     </label>
     <label v-if="sport">Уровень
       <select v-model="filters.p_level"><option :value="null">Все уровни</option>

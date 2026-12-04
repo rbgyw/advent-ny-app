@@ -127,6 +127,11 @@ beforeAll(async () => {
   await addPhoto(administrator, 'ready', true, 8)
   await db.exec(await migration('017_manager_dashboard'))
   await db.query("select public.admin_set_role($1,'manager'), public.admin_set_role($2,'admin')", [manager, administrator])
+  await asUser(manager, async () => {
+    const memory = (await materials(3)).rows[0]!
+    await db.query('select public.admin_set_selection(3,$1,true)', [memory.id])
+  })
+  await db.exec(await migration('018_retire_admin_publication_selection'))
 }, 30_000)
 afterAll(async () => db?.close())
 
@@ -153,7 +158,7 @@ describe('manager RPCs and role separation', () => {
     })
   })
 
-  it('scopes returned fields, filters, statistics, selection, audit and participant data', async () => {
+  it('scopes fields, statistics and exports while isolating historical publication selections', async () => {
     await asUser(manager, async () => {
       const memory = (await materials(3)).rows[0]!
       expect(memory.answer).toEqual({ text: '<b>Зима</b>', author: 'Анна' })
@@ -161,24 +166,28 @@ describe('manager RPCs and role separation', () => {
       expect((await materials(17)).rows[0]!.attachments[0]?.id).toBe(photoId(manager))
       const sport = await materials(7)
       expect(sport.rows.some(row => row.user_id === hiddenParticipant)).toBe(false)
-      await expect(db.query('select public.admin_set_selection(12,$1,true)', [memory.id])).rejects.toMatchObject({ code: '22023' })
-      await db.query('select public.admin_set_selection(3,$1,true)', [memory.id])
-      await db.query('select public.admin_set_selection(3,$1,true)', [memory.id])
-      const selected = await db.query<{ page: Page }>(`
+      await expect(db.query('select public.admin_set_selection(3,$1,true)', [memory.id])).rejects.toMatchObject({ code: '42501' })
+      expect(memory.selected).toBe(false)
+      const named = await db.query<{ page: Page }>(`
         select public.admin_material_page(p_task_id => 3, p_name => 'Анна', p_email => 'EXAMPLE',
-          p_selected => true, p_status => 'completed', p_limit => 50) as page`)
-      expect(selected.rows[0]!.page).toMatchObject({ total: 1, rows: [{ selected: true }] })
+          p_status => 'completed', p_limit => 50) as page`)
+      expect(named.rows[0]!.page).toMatchObject({ total: 1, rows: [{ id: memory.id }] })
+      const checked = await db.query<{ page: Page }>(
+        'select public.admin_material_page(p_task_id => 3, p_ids => array[$1::uuid]) as page', [memory.id],
+      )
+      expect(checked.rows[0]!.page.total).toBe(1)
       const person = await db.query<{ page: Page }>('select public.admin_material_page(p_user_id => $1) as page', [participant])
       expect(person.rows[0]!.page.total).toBe(3)
       expect(JSON.stringify(person.rows)).not.toContain('private')
-      await db.query("select public.admin_request_export(3,'filtered','zip')")
+      await db.query("select public.admin_request_export(3,'selected','zip')")
       await expect(db.query('select public.admin_task_stats(3) as stats')).resolves.toMatchObject({
-        rows: [{ stats: { submitted: 1, selected: 1, completed: 1 } }],
+        rows: [{ stats: { submitted: 1, completed: 1 } }],
       })
-      await expect(db.query('select public.admin_task_log(3) as log')).resolves.toMatchObject({
-        rows: [{ log: [{ action: 'request_export', result: 'authorized' }, { action: 'select_material', result: 'applied' }] }],
-      })
+      const { rows } = await db.query<{ log: object[] }>('select public.admin_task_log(3) as log')
+      expect(rows[0]?.log).toEqual([expect.objectContaining({ action: 'request_export', result: 'authorized' })])
     })
+    await expect(db.query('select selected from public.admin_material_selections'))
+      .resolves.toMatchObject({ rows: [{ selected: true }] })
   })
 
   it('revokes access on the next request for the same UUID', async () => {
@@ -252,10 +261,16 @@ describe('sport completion against the production RPC snapshot', () => {
     await asUser(manager, async () => {
       await expect(db.query('select admin_dashboard.complete_due_advanced()')).rejects.toMatchObject({ code: '42501' })
       const sport = (await materials(7)).rows
-      expect(sport.find(row => row.user_id === advancedParticipant)?.review).toBe('auto_due')
+      expect(sport.find(row => row.user_id === advancedParticipant)?.review).toBe('auto_pending')
       expect(sport.find(row => row.user_id === recent)?.review).toBe('auto_pending')
     })
+    const completionCount = () => asUser(manager, async () => {
+      const { rows } = await db.query<{ stats: { completed: number } }>('select public.admin_task_stats(7) as stats')
+      return rows[0]!.stats.completed
+    })
+    const completedBefore = await completionCount()
     await expect(db.query('select admin_dashboard.complete_due_advanced() as count')).resolves.toMatchObject({ rows: [{ count: 1 }] })
+    expect(await completionCount()).toBe(completedBefore + 1)
     await expect(db.query('select admin_dashboard.complete_due_advanced() as count')).resolves.toMatchObject({ rows: [{ count: 0 }] })
     await expect(db.query('select status from public.user_tasks where user_id=$1 and task_id=7', [advancedParticipant]))
       .resolves.toMatchObject({ rows: [{ status: 'completed' }] })

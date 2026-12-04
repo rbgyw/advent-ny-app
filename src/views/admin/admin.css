@@ -47,7 +47,7 @@
 .manager-counts div { display: grid; gap: 4px; align-content: start; background: var(--manager-surface); border: 1px solid var(--manager-border); border-radius: 10px; padding: 10px; }
 .manager-counts dt { font-size: 13px; color: var(--manager-muted); }
 .manager-counts dd { font-size: 21px; font-weight: 700; margin: 0; }
-.manager-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 10px; }
+.manager-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr)); gap: 10px; }
 .manager-scroll { overflow: auto; }
 .manager-table { width: 100%; min-width: 900px; border-collapse: collapse; font-size: 14px; }
 .manager-table th, .manager-table td { text-align: left; vertical-align: top; padding: 9px 8px; border-bottom: 1px solid var(--manager-border); }
@@ -56,8 +56,18 @@
 .manager-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .manager-summary { width: clamp(130px, 18vw, 290px); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .manager-shell button.manager-link { background: transparent; border-color: transparent; padding: 3px 0; min-height: 30px; color: var(--manager-accent); text-align: left; text-decoration: underline; text-underline-offset: 3px; }
-.manager-shell button.manager-thumbnail { padding: 0; min-width: 68px; min-height: 46px; overflow: hidden; font-size: 11px; text-align: center; }
-.manager-thumbnail img { display: block; width: 68px; height: 46px; object-fit: cover; }
+.manager-gallery {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr)); gap: 10px;
+}
+.manager-shell button.manager-thumbnail {
+  display: grid; align-content: start; gap: 6px; min-width: 0; padding: 5px; overflow: hidden; text-align: left;
+}
+.manager-thumbnail-image {
+  display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 5px;
+  background: #eef3f2; color: var(--manager-muted); font-size: 12px; text-align: center;
+}
+.manager-thumbnail-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.manager-thumbnail-name { overflow-wrap: anywhere; font-size: 12px; }
 .manager-shell dialog { width: min(calc(100% - 24px), 720px); max-height: min(calc(100% - 24px), 92svh); padding: 16px; color: inherit; background: white; border: 1px solid var(--manager-border); border-radius: 12px; }
 .manager-shell dialog::backdrop { background: rgb(22 38 38 / .68); }
 .manager-original { display: block; max-width: 100%; max-height: 64svh; margin-inline: auto; object-fit: contain; }

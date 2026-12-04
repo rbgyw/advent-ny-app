@@ -25,7 +25,7 @@ export class AdminError extends Error {
 }
 
 type Rpc = 'admin_session' | 'admin_list_tasks' | 'admin_task_stats' | 'admin_material_page' |
-  'admin_task_log' | 'admin_set_selection' | 'admin_approve_team' | 'admin_request_export'
+  'admin_task_log' | 'admin_approve_team' | 'admin_request_export'
 
 async function rpc<T>(name: Rpc, args: object = {}, signal?: AbortSignal): Promise<T> {
   const query = adminClient.rpc(name, args)
@@ -56,9 +56,6 @@ export const adminApi = {
   page: (query: AdminQuery, signal?: AbortSignal) => rpc<AdminMaterialPage>('admin_material_page', query, signal),
   stats: (taskId: number, signal?: AbortSignal) => rpc<AdminStats>('admin_task_stats', { p_task_id: taskId }, signal),
   log: (taskId: number, signal?: AbortSignal) => rpc<AdminLog[]>('admin_task_log', { p_task_id: taskId }, signal),
-  select: (taskId: number, materialId: string, selected: boolean) => rpc<boolean>('admin_set_selection', {
-    p_task_id: taskId, p_material_id: materialId, p_selected: selected,
-  }),
   approve: (taskId: number, materialId: string) => rpc<{ approved_at: string; already_approved: boolean }>('admin_approve_team', {
     p_task_id: taskId, p_material_id: materialId,
   }),

@@ -3,9 +3,8 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { AdminAttachment } from '../../types/admin'
 
 const props = defineProps<{ file: AdminAttachment; url?: string; unavailable?: boolean }>()
-const emit = defineEmits<{ visible: [id: string]; open: [file: AdminAttachment] }>()
+const emit = defineEmits<{ visible: [id: string]; open: [file: AdminAttachment]; fallback: [id: string] }>()
 const anchor = ref<HTMLElement>()
-const failed = ref(false)
 let observer: IntersectionObserver | undefined
 onMounted(() => {
   if (!anchor.value) return
@@ -22,7 +21,10 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <button ref="anchor" type="button" class="manager-thumbnail" :aria-label="`Открыть фото ${file.name}`" @click="emit('open', file)">
-    <img v-if="url && !failed" :src="url" loading="lazy" referrerpolicy="no-referrer" alt="" @error="failed = true">
-    <span v-else>{{ unavailable || failed ? 'Открыть фото' : 'Фото' }}</span>
+    <span class="manager-thumbnail-image">
+      <img v-if="url" :src="url" loading="lazy" referrerpolicy="no-referrer" alt="" @error="emit('fallback', file.id)">
+      <span v-else>{{ unavailable ? 'Превью недоступно' : 'Загружаем фото…' }}</span>
+    </span>
+    <span class="manager-thumbnail-name">{{ file.name }}</span>
   </button>
 </template>

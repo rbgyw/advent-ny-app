@@ -85,6 +85,7 @@ try {
     insert into public.task_responses(id,user_id,task_id,response,updated_at)
       values ('${response}','${owner}',7,'{"level":"team","team_pose":"01","submitted_for_review":true,"attachment_id":"${photo}"}','2020-12-01');
     ${await migration('017_manager_dashboard')}
+    ${await migration('018_retire_admin_publication_selection')}
     select public.admin_set_role('${firstManager}','manager'), public.admin_set_role('${secondManager}','manager');
   `).done
 

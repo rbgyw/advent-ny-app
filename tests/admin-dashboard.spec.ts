@@ -4,6 +4,7 @@ import type { AdminMaterial, AdminTask } from '../src/types/admin'
 const managerId = 'd0000000-0000-4000-8000-000000000001'
 const participantId = 'd0000000-0000-4000-8000-000000000002'
 const photoId = 'd0000000-0000-4000-8000-000000000003'
+const secondPhotoId = 'd0000000-0000-4000-8000-000000000005'
 const materialId = 'd0000000-0000-4000-8000-000000000004'
 const email = 'manager@example.test'
 const tasks: AdminTask[] = [
@@ -27,10 +28,9 @@ const cors = {
 async function mockManager(page: Page, options: { seeded?: boolean; permitted?: boolean } = {}) {
   let allowed = options.permitted ?? true
   let approved = false
-  let selected = false
   const queries: Record<string, unknown>[] = []
   let approvals = 0
-  let originals = 0
+  const signed: { variant: string; ids: string[] }[] = []
 
   if (options.seeded) await page.addInitScript(value => {
     if (!sessionStorage.getItem('manager-test-seeded')) {
@@ -48,12 +48,15 @@ async function mockManager(page: Page, options: { seeded?: boolean; permitted?: 
       id: materialId, user_id: participantId, task_id: task.id, slug: task.slug, day: task.day, title: task.title,
       available_date: '2026-12-07', submitted_at: '2026-12-07T10:00:00Z',
       answer: task.id === 7 ? { team_pose: '01', text: '<b>Готово</b>' } : { title: 'Ёлки', reason: 'Рекомендую' },
-      level: task.id === 7 ? 'team' : null, full_name: 'Анна Иванова', email: 'anna@example.test', selected,
+      level: task.id === 7 ? 'team' : null, full_name: 'Анна Иванова', email: 'anna@example.test',
       status: approved || task.id !== 7 ? 'completed' : 'in_progress', completed_at: null,
       review: task.id !== 7 ? 'completed' : approved ? 'approved' : 'manual_pending',
       approved_at: approved ? '2026-12-07T11:00:00Z' : null,
       approved_by: approved ? email : null, auto_complete_at: null,
-      attachments: task.id === 7 ? [{ id: photoId, name: 'Фото.jpg', mime: 'image/png', size: image.length }] : [],
+      attachments: task.id === 7 ? [
+        { id: photoId, name: 'Фото.png', mime: 'image/png', size: image.length },
+        { id: secondPhotoId, name: 'Второе фото.png', mime: 'image/png', size: image.length },
+      ] : [],
     }
   }
   await page.route('http://127.0.0.1:54321/**', async route => {
@@ -69,8 +72,8 @@ async function mockManager(page: Page, options: { seeded?: boolean; permitted?: 
     if (path === 'admin_session') data = { id: managerId, email, role: 'manager' }
     if (path === 'admin_list_tasks') data = tasks
     if (path === 'admin_task_stats') data = {
-      submitted: 1, completed: Number(approved), attachments: 1, selected: Number(selected),
-      basic: 0, advanced: 0, team: 1, auto_pending: 0, auto_due: 0, manual_pending: Number(!approved), approved: Number(approved),
+      submitted: 4, completed: 2 + Number(approved), attachments: 2,
+      basic: 1, advanced: 2, team: 1, auto_pending: 0, auto_due: 1, manual_pending: Number(!approved), approved: Number(approved),
     }
     if (path === 'admin_material_page') {
       queries.push(body)
@@ -82,10 +85,13 @@ async function mockManager(page: Page, options: { seeded?: boolean; permitted?: 
       }
     }
     if (path === 'admin_attachment_links' || path === 'admin-attachment-links') {
-      if (body.variant === 'original') originals++
-      data = { links: { [photoId]: 'http://127.0.0.1:54321/signed/photo.png' }, missing: [], expiresIn: 120 }
+      signed.push(body)
+      const missing = body.variant === 'preview' ? body.ids.filter((id: string) => id === secondPhotoId) : []
+      const links = Object.fromEntries(body.ids
+        .filter((id: string) => !missing.includes(id))
+        .map((id: string) => [id, 'http://127.0.0.1:54321/signed/photo.png']))
+      data = { links, missing, expiresIn: 120 }
     }
-    if (path === 'admin_set_selection') data = selected = body.p_selected
     if (path === 'admin_approve_team') {
       approvals++
       approved = true
@@ -97,7 +103,7 @@ async function mockManager(page: Page, options: { seeded?: boolean; permitted?: 
     }] : []
     return route.fulfill({ json: data, headers: cors })
   })
-  return { queries, approvals: () => approvals, originals: () => originals, revoke: () => { allowed = false } }
+  return { queries, approvals: () => approvals, signed, revoke: () => { allowed = false } }
 }
 
 test('admin navigation rejects anonymous and participant sessions', async ({ page }) => {
@@ -119,34 +125,56 @@ test('manager signs in, filters, previews an original, selects and moderates a t
   await expect(page).toHaveURL(/\/admin$/)
   await page.getByRole('button', { name: /7 декабря.*Спорт/ }).click()
   await expect(page.getByText('Ожидает ручной модерации', { exact: true }).last()).toBeVisible()
-  expect(backend.originals()).toBe(0)
+  await expect(page.getByRole('columnheader', { name: 'Просмотр' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Для публикации' })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: '2', exact: true })).toBeVisible()
+  await expect(page.getByRole('table').getByRole('button', { name: /Открыть фото/ })).toHaveCount(0)
+  const completed = page.locator('dt', { hasText: /^Зачтено$/ }).locator('..').locator('dd')
+  await expect(completed).toHaveText('2')
+  await expect(page.getByText('Срок автозачёта наступил')).toHaveCount(0)
+  expect(backend.signed).toHaveLength(0)
   await page.getByRole('button', { name: 'Далее' }).click()
   await expect.poll(() => backend.queries.at(-1)?.p_offset).toBe(30)
   await page.getByLabel('ФИО', { exact: true }).fill('Анна')
   await expect.poll(() => backend.queries.at(-1)?.p_name).toBe('Анна')
   await expect.poll(() => backend.queries.at(-1)?.p_offset).toBe(0)
   await page.getByRole('button', { name: 'Ответ', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Ответ участника' }).getByText('<b>Готово</b>', { exact: false })).toBeVisible()
-  await page.getByRole('dialog', { name: 'Ответ участника' }).getByRole('button', { name: 'Закрыть' }).click()
+  const answer = page.getByRole('dialog', { name: 'Ответ участника' })
+  await expect(answer.getByText('<b>Готово</b>', { exact: false })).toBeVisible()
+  const thumbnails = answer.locator('.manager-thumbnail img')
+  await expect(thumbnails).toHaveCount(2)
+  await expect.poll(async () => thumbnails.evaluateAll(nodes => nodes.every(node => (node as HTMLImageElement).naturalWidth > 0))).toBe(true)
+  expect(backend.signed.filter(request => request.variant === 'preview').flatMap(request => request.ids).sort())
+    .toEqual([photoId, secondPhotoId])
+  expect(backend.signed.filter(request => request.variant === 'original'))
+    .toEqual([{ ids: [secondPhotoId], variant: 'original' }])
 
-  await page.getByRole('button', { name: /Открыть фото/ }).click()
+  await answer.getByRole('button', { name: 'Открыть фото Фото.png', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Скачать оригинал' })).toBeVisible()
-  expect(backend.originals()).toBe(1)
-  await page.getByRole('dialog', { name: 'Фото.jpg' }).getByRole('button', { name: 'Закрыть' }).click()
+  expect(backend.signed.at(-1)).toEqual({ ids: [photoId], variant: 'original' })
+  await page.getByRole('dialog', { name: 'Фото.png' }).getByRole('button', { name: 'Закрыть' }).click()
+  await answer.getByRole('button', { name: 'Закрыть' }).click()
 
-  await page.getByRole('button', { name: 'Отобрать', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Отобрано', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('checkbox', { name: 'Выбрать материал Анна Иванова' }).check()
+  await expect(page.getByLabel('Выгрузить', { exact: true })).toHaveValue('selected')
   await page.getByRole('button', { name: 'Одобрить', exact: true }).click()
   expect(backend.approvals()).toBe(0)
   await page.getByRole('button', { name: 'Подтвердить одобрение' }).click()
   await expect(page.getByText('Работа одобрена. Прогресс участника обновлён.')).toBeVisible()
   expect(backend.approvals()).toBe(1)
+  await expect(completed).toHaveText('3')
   await page.getByRole('button', { name: 'Журнал действий по заданию' }).click()
   await expect(page.getByText(/одобрил командную работу/)).toBeVisible()
 
   const downloadEvent = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Выгрузить', exact: true }).click()
   expect((await downloadEvent).suggestedFilename()).toBe('advent-2026-task-07.csv')
+  expect(backend.queries.at(-1)?.p_ids).toEqual([materialId])
+
+  await page.getByLabel('Формат').selectOption('zip')
+  const zipDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Выгрузить', exact: true }).click()
+  expect((await zipDownload).suggestedFilename()).toBe('advent-2026-task-07.zip')
 
   await page.reload()
   await expect(page).toHaveURL(/\/admin$/)
