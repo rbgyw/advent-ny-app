@@ -25,7 +25,11 @@ const cors = {
   'access-control-allow-methods': 'POST, GET, OPTIONS',
 }
 
-async function mockManager(page: Page, options: { seeded?: boolean; permitted?: boolean } = {}) {
+async function mockManager(page: Page, options: {
+  seeded?: boolean
+  permitted?: boolean
+  blockPhotoApproval?: boolean
+} = {}) {
   let allowed = options.permitted ?? true
   let approved = false
   const queries: Record<string, unknown>[] = []
@@ -93,6 +97,13 @@ async function mockManager(page: Page, options: { seeded?: boolean; permitted?: 
       data = { links, missing, expiresIn: 120 }
     }
     if (path === 'admin_approve_team') {
+      if (options.blockPhotoApproval) {
+        return route.fulfill({
+          status: 403,
+          json: { code: '42501', message: 'Задание с фотографией ожидает проверки.' },
+          headers: cors,
+        })
+      }
       approvals++
       approved = true
       data = { approved_at: '2026-12-07T11:00:00Z', already_approved: false }
@@ -183,4 +194,16 @@ test('manager signs in, filters, previews an original, selects and moderates a t
   await page.getByRole('button', { name: 'Обновить' }).click()
   await expect(page).toHaveURL(/\/admin\/login/)
   await expect(page.getByRole('alert')).toContainText('Доступ менеджера отсутствует')
+})
+
+test('a photo review guard error keeps the manager in the cabinet', async ({ page }) => {
+  await mockManager(page, { seeded: true, blockPhotoApproval: true })
+  await page.goto('/admin')
+  await page.getByRole('button', { name: /7 декабря.*Спорт/ }).click()
+  await page.getByRole('button', { name: 'Одобрить', exact: true }).click()
+  await page.getByRole('button', { name: 'Подтвердить одобрение' }).click()
+
+  await expect(page.getByRole('alert')).toContainText('Задание с фотографией ожидает проверки.')
+  await expect(page).toHaveURL(/\/admin$/)
+  await expect(page.getByRole('button', { name: 'Одобрить', exact: true })).toBeEnabled()
 })

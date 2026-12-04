@@ -33,6 +33,10 @@ async function rpc<T>(name: Rpc, args: object = {}, signal?: AbortSignal): Promi
   signal?.throwIfAborted()
   if (error) {
     if (status === 401) throw new AdminError('session', 'Сессия истекла. Войдите снова.')
+    if (name === 'admin_approve_team' && error.code === '42501' &&
+      error.message === 'Задание с фотографией ожидает проверки.') {
+      throw new AdminError('request', 'Сервер отклонил одобрение. Задание с фотографией ожидает проверки.')
+    }
     if (status === 403 || error.code === '42501') throw new AdminError('access', 'Доступ менеджера отсутствует или отозван.')
     const message = name === 'admin_approve_team' && error.code === '22023'
       ? 'Работу нельзя одобрить. Проверьте статус, срок отправки и наличие фотографии.'

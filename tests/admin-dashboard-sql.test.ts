@@ -132,6 +132,7 @@ beforeAll(async () => {
     await db.query('select public.admin_set_selection(3,$1,true)', [memory.id])
   })
   await db.exec(await migration('018_retire_admin_publication_selection'))
+  await db.exec(await migration('019_allow_audited_team_photo_approval'))
 }, 30_000)
 afterAll(async () => db?.close())
 

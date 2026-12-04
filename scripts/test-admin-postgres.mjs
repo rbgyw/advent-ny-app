@@ -86,8 +86,29 @@ try {
       values ('${response}','${owner}',7,'{"level":"team","team_pose":"01","submitted_for_review":true,"attachment_id":"${photo}"}','2020-12-01');
     ${await migration('017_manager_dashboard')}
     ${await migration('018_retire_admin_publication_selection')}
-    select public.admin_set_role('${firstManager}','manager'), public.admin_set_role('${secondManager}','manager');
+    select public.admin_set_role('${firstManager}','manager'), public.admin_set_role('${secondManager}','admin');
+    ${await file('tests/sql/production-guard-sport-submission.sql')}
+    drop trigger guard_sport_submission on public.task_responses;
+    create trigger guard_sport_submission before insert or update on public.task_responses
+      for each row execute function public.guard_sport_submission();
   `).done
+
+  const waitingForReview = /Задание с фотографией ожидает проверки/
+  await assert.rejects(query(`begin; ${approve(firstManager)} commit;`).done, waitingForReview)
+  assert.equal(await query("select count(*) from public.admin_action_log where action='approve_team'").done, '0')
+  assert.equal(await query("select status from public.user_tasks").done, 'in_progress')
+
+  const patch = await migration('019_allow_audited_team_photo_approval')
+  await query(patch + '\n' + patch).done
+
+  await assert.rejects(query(`begin;
+    set local role authenticated;
+    set local request.jwt.claim.sub='${owner}';
+    update public.task_responses set completed_at=statement_timestamp() where id='${response}';
+    commit;`).done, waitingForReview)
+  await query(`begin;
+    update public.task_responses set completed_at=statement_timestamp() where id='${response}';
+    rollback;`).done
 
   const first = query(`begin; ${approve(firstManager)} \\echo APPROVAL_LOCK_HELD
     select pg_sleep(2); commit;`, 'APPROVAL_LOCK_HELD')
@@ -99,7 +120,7 @@ try {
   assert.equal(await query(`
     select a.status || ':' || (a.completed_at = r.completed_at)::text
     from public.user_tasks a join public.task_responses r using(user_id,task_id)`).done, 'completed:true')
-  console.log('PASS: two concurrent manager sessions, one approval, matching response and assignment completion (PostgreSQL 17).')
+  console.log('PASS: production guard reproduced, direct completion blocked, editor path preserved, one concurrent approval (PostgreSQL 17).')
 } finally {
   try { docker('rm', '--force', '--volumes', name) } catch { /* It may have failed before container creation. */ }
 }
