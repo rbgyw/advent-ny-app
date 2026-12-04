@@ -7,11 +7,24 @@ declare
     guard_oid regprocedure := pg_catalog.to_regprocedure('public.guard_sport_submission()');
     guard_source text;
     guard_definition text;
-    previous_gate constant text := $old$    if approving and not (
-        tg_op = 'UPDATE' and old_pending
-        and session_user = 'postgres' and current_setting('role') in ('none', 'postgres')
-        and (select auth.uid()) is null
-    ) then$old$;
+    matched_gates text[];
+    -- SQL Editor can reindent the same rule. Match its complete condition and
+    -- exception, allowing whitespace between tokens.
+    previous_gate_pattern constant text := $old$
+        (
+            \mif\s+approving\s+and\s+not\s*\(
+                \s*tg_op\s*=\s*'UPDATE'\s*and\s+old_pending
+                \s+and\s+session_user\s*=\s*'postgres'
+                \s+and\s+current_setting\s*\(\s*'role'\s*\)
+                    \s*in\s*\(\s*'none'\s*,\s*'postgres'\s*\)
+                \s+and\s+\(\s*select\s+auth\s*\.\s*uid\s*\(\s*\)\s*\)
+                    \s*is\s+null
+            \s*\)\s*then
+        )
+        \s+raise\s+exception\s+'Задание[ ]с[ ]фотографией[ ]ожидает[ ]проверки\.'
+            \s+using\s+errcode\s*=\s*'42501'\s*;
+        \s*end\s+if\s*;
+    $old$;
     audited_gate constant text := $new$    if approving and not (
         tg_op = 'UPDATE' and old_pending
         and (
@@ -44,16 +57,20 @@ begin
 
     -- Fresh installations use the earlier guard from migration 012, where
     -- the cabinet path is already protected by migration 017 and needs no change.
-    if md5(guard_source) = 'e772d55eca682ea4b514b3ff20b285b1' or strpos(guard_source, audited_gate) > 0 then
+    if md5(guard_source) = 'e772d55eca682ea4b514b3ff20b285b1' or strpos(guard_source, ltrim(audited_gate)) > 0 then
         return;
     end if;
 
-    if guard_source is null or strpos(guard_source, previous_gate) = 0
-        or length(guard_source) - length(replace(guard_source, previous_gate, '')) <> length(previous_gate) then
+    select array_agg(m[1]) into matched_gates
+    from pg_catalog.regexp_matches(guard_source, previous_gate_pattern, 'gx') as m;
+
+    if cardinality(matched_gates) is distinct from 1
+        or length(guard_definition) - length(replace(guard_definition, matched_gates[1], ''))
+            is distinct from length(matched_gates[1]) then
         raise exception 'guard_sport_submission differs from the reviewed definitions; stop and compare';
     end if;
 
-    execute replace(guard_definition, previous_gate, audited_gate);
+    execute replace(guard_definition, matched_gates[1], ltrim(audited_gate));
 end;
 $migration$;
 
