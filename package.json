@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
-    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && npm run typecheck:gratitude && npm run typecheck:auth-email-policy && npm run typecheck:future-letters",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && npm run typecheck:gratitude && npm run typecheck:auth-email-policy && npm run typecheck:future-letters && tsc -p supabase/functions/admin-attachment-links/tsconfig.json",
     "typecheck:gratitude": "tsc -p supabase/functions/send-gratitude/tsconfig.json",
     "typecheck:auth-email-policy": "tsc -p supabase/functions/auth-email-policy/tsconfig.json",
     "build": "vue-tsc -b && vite build",
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",
+    "fflate": "^0.8.3",
     "pinia": "^4.0.3",
     "vue": "^3.5.42",
     "vue-router": "^5.3.1"

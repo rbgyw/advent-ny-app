@@ -49,6 +49,25 @@ const router = createRouter({
       },
     },
     {
+      path: '/admin/login',
+      name: 'admin-login',
+      component: () => import('../views/admin/AdminLoginView.vue'),
+    },
+    {
+      path: '/admin',
+      name: 'admin-dashboard',
+      component: () => import('../views/admin/AdminDashboardView.vue'),
+      beforeEnter: async () => {
+        const { adminIdentity, AdminError } = await import('../services/admin/api')
+        try {
+          await adminIdentity()
+        } catch (error) {
+          const reason = error instanceof AdminError ? error.kind : 'request'
+          return { name: 'admin-login', query: { reason } }
+        }
+      },
+    },
+    {
       path: '/task/:id',
       name: 'task',
       component: TaskView,

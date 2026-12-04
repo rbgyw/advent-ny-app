@@ -26,7 +26,7 @@ export function canOpenAssignment(assignment: CalendarTask | undefined, today: s
   return Boolean(assignment?.task?.is_active && assignment.available_date <= today)
 }
 
-const windowTitles = ['Стикеры', 'Спортивные человечки', 'Кроссворд', 'Фото-моменты', 'Перевертыши', 'Таро', 'Спорт', 'Благодарности', 'Мурдоку', 'Первое слово', 'Стереоизображение', 'Кино', 'Снегопад', 'Ра[скобки]', 'Деды Морозы', 'Письмо в будущее', 'Повтори фото', 'Рецепты', 'Поджик', 'Путеводная звезда', 'Нонограм', 'Видео', 'Воспоминания', 'Киноподборка', 'Предсказание'];
+export const calendarWindowTitles = ['Стикеры', 'Спортивные человечки', 'Кроссворд', 'Фото-моменты', 'Перевертыши', 'Таро', 'Спорт', 'Благодарности', 'Мурдоку', 'Первое слово', 'Стереоизображение', 'Кино', 'Снегопад', 'Ра[скобки]', 'Деды Морозы', 'Письмо в будущее', 'Повтори фото', 'Рецепты', 'Поджик', 'Путеводная звезда', 'Нонограм', 'Видео', 'Воспоминания', 'Киноподборка', 'Предсказание'];
 
 /** Review flags remain in the response after approval: server completion wins. */
 export function isPhotoReviewPending(assignment: CalendarTask | undefined): boolean {
@@ -39,7 +39,7 @@ export function calendarWindowLabel(day: number, assignment: CalendarTask | unde
   if (!canOpenAssignment(assignment, today)) return 'Пока не доступно'
   const status = assignment?.status === 'completed' ? 'Выполнено'
     : assignment?.response?.response.submitted_for_review === true ? 'На проверке' : 'Открыть задание'
-  return `День ${day}. ${windowTitles[day - 1]}. ${status}`
+  return `День ${day}. ${calendarWindowTitles[day - 1]}. ${status}`
 }
 
 /** Four facade columns, two lower side columns and a central door for day 25. */
