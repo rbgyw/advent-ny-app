@@ -9,6 +9,9 @@ const firstManager = '10000000-0000-4000-8000-000000000002'
 const secondManager = '10000000-0000-4000-8000-000000000003'
 const response = '10000000-0000-4000-8000-000000000004'
 const photo = '10000000-0000-4000-8000-000000000005'
+const existingRepeatPhoto = '10000000-0000-4000-8000-000000000017'
+const currentRepeatPhoto = '10000000-0000-4000-8000-000000000018'
+const oldClientRepeatPhoto = '10000000-0000-4000-8000-000000000019'
 function docker(...args) {
   return execFileSync('docker', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
 }
@@ -120,6 +123,40 @@ try {
     update public.task_responses set completed_at=statement_timestamp() where id='${response}';
     rollback;`).done
 
+  const repeatResponse = attachmentId => JSON.stringify({
+    attachment_id: attachmentId, reference_id: 'photo-1', submitted_for_review: true,
+  })
+  const repeatMigration = await migration('020_complete_repeat_photo_on_submission')
+  await query(`
+    insert into public.tasks(id,slug,title,task_type) values (17,'task-17','Repeat photo','photo');
+    insert into public.user_tasks(user_id,task_id,position,available_date,status) values
+      ('${firstManager}',17,17,'2020-12-17','in_progress'),
+      ('${owner}',17,17,'2020-12-17','not_started'),
+      ('${secondManager}',17,17,'2020-12-17','not_started');
+    insert into public.attachments values
+      ('${existingRepeatPhoto}','${firstManager}',17,'ready','repeat-existing.jpg','repeat.jpg','image/jpeg',4),
+      ('${currentRepeatPhoto}','${owner}',17,'ready','repeat-current.jpg','repeat.jpg','image/jpeg',4),
+      ('${oldClientRepeatPhoto}','${secondManager}',17,'ready','repeat-old-client.jpg','repeat.jpg','image/jpeg',4);
+    insert into storage.objects values ('task-attachments','repeat-existing.jpg'),
+      ('task-attachments','repeat-current.jpg'),('task-attachments','repeat-old-client.jpg');
+    insert into public.task_responses(user_id,task_id,response)
+      values ('${firstManager}',17,'${repeatResponse(existingRepeatPhoto)}');
+    ${repeatMigration}
+    ${repeatMigration}
+  `).done
+
+  const submitRepeat = (caller, attachmentId, complete) => query(`begin;
+    set local role authenticated;
+    set local request.jwt.claim.sub='${caller}';
+    select public.save_task_progress(17,'${repeatResponse(attachmentId)}',${complete});
+    commit;`).done
+  await assert.rejects(submitRepeat(owner, existingRepeatPhoto, true), /Загрузите фотографию/)
+  assert.equal(JSON.parse(await submitRepeat(owner, currentRepeatPhoto, true)).status, 'completed')
+  await submitRepeat(secondManager, oldClientRepeatPhoto, false)
+  assert.equal(await query(`
+    select count(*) from public.user_tasks a join public.task_responses r using(user_id,task_id)
+    where a.task_id=17 and a.status='completed' and a.completed_at=r.completed_at`).done, '3')
+
   const first = query(`begin; ${approve(firstManager)} \\echo APPROVAL_LOCK_HELD
     select pg_sleep(2); commit;`, 'APPROVAL_LOCK_HELD')
   await first.ready
@@ -129,8 +166,8 @@ try {
   assert.equal(await query("select actor_id from public.admin_action_log where action='approve_team'").done, firstManager)
   assert.equal(await query(`
     select a.status || ':' || (a.completed_at = r.completed_at)::text
-    from public.user_tasks a join public.task_responses r using(user_id,task_id)`).done, 'completed:true')
-  console.log('PASS: production guard and whitespace variant patched, changed rule refused, direct completion blocked, one concurrent approval (PostgreSQL 17).')
+    from public.user_tasks a join public.task_responses r using(user_id,task_id) where a.task_id=7`).done, 'completed:true')
+  console.log('PASS: photo repeat backfill and both client flows, foreign photo blocked, and one audited concurrent team approval (PostgreSQL 17).')
 } finally {
   try { docker('rm', '--force', '--volumes', name) } catch { /* It may have failed before container creation. */ }
 }

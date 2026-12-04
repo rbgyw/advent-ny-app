@@ -12,7 +12,7 @@ export const reviewNames: Record<Review, string> = {
   manual_pending: 'Ожидает ручной модерации',
   approved: 'Одобрено',
   completed: 'Выполнено',
-  photo_pending: 'Фото на проверке',
+  photo_pending: 'Фото получено',
 }
 
 export function taskName(task: Pick<AdminTask, 'title' | 'day'>) {

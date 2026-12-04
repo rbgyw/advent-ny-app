@@ -113,7 +113,7 @@ beforeAll(async () => {
   for (const [task, day, answer, completed] of [
     [3, 4, { text: '<b>Зима</b>', author: 'Анна', private: 'скрыто' }, true],
     [12, 12, { title: 'Ёлки', reason: '"Зима"\nФильм' }, true],
-    [17, 17, { attachment_id: photoId(manager), reference_id: 'ref-2', submitted_for_review: true }, false],
+    [17, 17, { attachment_id: photoId(manager), reference_id: 'photo-2', submitted_for_review: true }, false],
     [8, 8, { body: 'gratitude private' }, true],
     [16, 16, { body: 'future letter private' }, true],
   ] as const) {
@@ -133,6 +133,7 @@ beforeAll(async () => {
   })
   await db.exec(await migration('018_retire_admin_publication_selection'))
   await db.exec(await migration('019_allow_audited_team_photo_approval'))
+  await db.exec(await migration('020_complete_repeat_photo_on_submission'))
 }, 30_000)
 afterAll(async () => db?.close())
 
@@ -164,7 +165,9 @@ describe('manager RPCs and role separation', () => {
       const memory = (await materials(3)).rows[0]!
       expect(memory.answer).toEqual({ text: '<b>Зима</b>', author: 'Анна' })
       expect((await materials(12)).rows[0]!.answer).toEqual({ title: 'Ёлки', reason: '"Зима"\nФильм' })
-      expect((await materials(17)).rows[0]!.attachments[0]?.id).toBe(photoId(manager))
+      expect((await materials(17)).rows[0]).toMatchObject({
+        status: 'completed', review: 'completed', attachments: [{ id: photoId(manager) }],
+      })
       const sport = await materials(7)
       expect(sport.rows.some(row => row.user_id === hiddenParticipant)).toBe(false)
       await expect(db.query('select public.admin_set_selection(3,$1,true)', [memory.id])).rejects.toMatchObject({ code: '42501' })

@@ -75,6 +75,36 @@ test('photo actions attach, replace and remove a photo with a temporary confirma
   await expect(removed).toHaveCount(0, { timeout: 6500 });
 });
 
+test('submitting the repeat photo earns the calendar check from the server', async ({ page }) => {
+  const backend = await mockBackend(page);
+  const photo = {
+    id: '00000000-0000-4000-8000-000000000017',
+    task_id: 17, file_name: 'repeat.png', mime_type: 'image/png', file_size: png.length,
+    storage_path: 'audit/repeat.png',
+  };
+  await page.route('**/rest/v1/attachments?*', route => route.fulfill({ json: [photo] }));
+  await page.route('**/storage/v1/object/**', route => route.fulfill({ body: png, contentType: 'image/png' }));
+
+  await page.goto('/task/17');
+  await page.getByRole('button', { name: 'Сделать фото', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'repeat.png' })).toBeVisible();
+  const save = page.waitForRequest('**/rest/v1/rpc/save_task_progress');
+  await page.getByRole('button', { name: 'Отправить', exact: true }).click();
+  expect((await save).postDataJSON()).toMatchObject({
+    p_task_id: 17,
+    p_complete: true,
+    p_response: { attachment_id: photo.id, reference_id: expect.stringMatching(/^photo-\d+$/) },
+  });
+  await expect(page.getByRole('heading', { name: 'Задание выполнено', exact: true })).toBeVisible();
+  expect(backend.completed.has(17)).toBe(true);
+
+  await page.getByRole('article').getByRole('button', { name: 'К календарю', exact: true }).click();
+  const window = page.locator('.calendar-window').nth(16);
+  await expect(window).toHaveAccessibleName(/Выполнено/);
+  await expect(window.locator('.calendar-completed')).toHaveCount(1);
+  await expect(window.locator('.calendar-review')).toHaveCount(0);
+});
+
 test('a memory can be submitted while optional photos load or the upload is denied', async ({ page }) => {
   const backend = await mockBackend(page);
   let releaseInitial!: () => void;

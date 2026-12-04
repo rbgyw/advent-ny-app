@@ -86,6 +86,7 @@ test('the photo receipt hides the task date, title and mandatory badge', async (
   backend.responses[17] = { submitted_for_review: true };
   await page.goto('/task/17');
   await expect(page.getByRole('heading', { name: 'Фото отправлено!', exact: true })).toBeVisible();
+  await expect(page.getByText('На проверке', { exact: true })).toHaveCount(0);
   await expect(page.locator('.december-date, h1, .december-badge, .december-wreath')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('photo-receipt.png') });
 });

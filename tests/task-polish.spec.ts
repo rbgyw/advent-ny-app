@@ -11,15 +11,16 @@ for (const width of [393, 1440]) {
     backend.responses[17] = { submitted_for_review: true };
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/calendar');
-    for (const day of [7, 17]) {
-      const window = page.locator('.calendar-window').nth(day - 1);
-      await expect(window).toHaveAccessibleName(/На проверке/);
-      await expect(window.locator('.calendar-review')).toHaveCSS('filter', 'grayscale(1)');
-      await expect(window.locator('.calendar-completed')).toHaveCount(0);
-      await window.click();
-      await expect(page.getByText('На проверке', { exact: true })).toBeVisible();
-      await page.goto('/calendar');
-    }
+    const sport = page.locator('.calendar-window').nth(6);
+    await expect(sport).toHaveAccessibleName(/На проверке/);
+    await expect(sport.locator('.calendar-review')).toHaveCSS('filter', 'grayscale(1)');
+    await expect(sport.locator('.calendar-completed')).toHaveCount(0);
+    const photoRepeat = page.locator('.calendar-window').nth(16);
+    await expect(photoRepeat).toHaveAccessibleName(/Открыть задание/);
+    await expect(photoRepeat.locator('.calendar-review, .calendar-completed')).toHaveCount(0);
+    await sport.click();
+    await expect(page.getByText('На проверке', { exact: true })).toBeVisible();
+    await page.goto('/calendar');
     // Simulate the only authoritative transition: updated server assignments.
     backend.completed.add(7); backend.completed.add(17);
     await page.reload();
