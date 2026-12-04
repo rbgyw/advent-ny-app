@@ -26,20 +26,20 @@ export function canOpenAssignment(assignment: CalendarTask | undefined, today: s
   return Boolean(assignment?.task?.is_active && assignment.available_date <= today)
 }
 
-const windowTitles = ['Стикеры', 'Спортивные человечки', 'Кроссворд', 'Фото-моменты', 'Перевертыши', 'Таро', 'Спорт', 'Благодарности', 'Мурдоку', 'Первое слово', 'Стереоизображение', 'Кино', 'Снегопад', 'Ра[скобки]', 'Деды Морозы', 'Письмо в будущее', 'Повтори фото', 'Рецепты', 'Поджик', 'Путеводная звезда', 'Нонограм', 'Видео', 'Воспоминания', 'Киноподборка', 'Предсказание'];
+export const calendarWindowTitles = ['Стикеры', 'Спортивные человечки', 'Кроссворд', 'Фото-моменты', 'Перевертыши', 'Таро', 'Спорт', 'Благодарности', 'Мурдоку', 'Первое слово', 'Стереоизображение', 'Кино', 'Снегопад', 'Ра[скобки]', 'Деды Морозы', 'Письмо в будущее', 'Повтори фото', 'Рецепты', 'Поджик', 'Путеводная звезда', 'Нонограм', 'Видео', 'Воспоминания', 'Киноподборка', 'Предсказание'];
 
-/** Review flags remain in the response after approval: server completion wins. */
+/** Only sport uses a review mark. The photo-repeat task keeps a legacy wire flag. */
 export function isPhotoReviewPending(assignment: CalendarTask | undefined): boolean {
   const slug = assignment?.task?.slug;
-  const photoTask = slug ? slug === 'task-07' || slug === 'task-17' : [7, 17].includes(assignment?.task_id ?? 0);
-  return photoTask && assignment?.status !== 'completed' && assignment?.response?.response.submitted_for_review === true;
+  const sport = slug ? slug === 'task-07' : assignment?.task_id === 7;
+  return sport && assignment?.status !== 'completed' && assignment?.response?.response.submitted_for_review === true;
 }
 
 export function calendarWindowLabel(day: number, assignment: CalendarTask | undefined, today: string): string {
   if (!canOpenAssignment(assignment, today)) return 'Пока не доступно'
   const status = assignment?.status === 'completed' ? 'Выполнено'
-    : assignment?.response?.response.submitted_for_review === true ? 'На проверке' : 'Открыть задание'
-  return `День ${day}. ${windowTitles[day - 1]}. ${status}`
+    : isPhotoReviewPending(assignment) ? 'На проверке' : 'Открыть задание'
+  return `День ${day}. ${calendarWindowTitles[day - 1]}. ${status}`
 }
 
 /** Four facade columns, two lower side columns and a central door for day 25. */

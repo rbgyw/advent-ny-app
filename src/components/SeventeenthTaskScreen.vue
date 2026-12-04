@@ -41,7 +41,7 @@ const invalid = ref(false);
 
 const response = computed(() => props.assignment?.response?.response);
 const completed = computed(() => props.assignment?.status === 'completed');
-const pending = computed(() => response.value?.submitted_for_review === true);
+const submitted = computed(() => response.value?.submitted_for_review === true);
 const reference = computed(() => references[index.value]);
 const busy = computed(() => props.saving || attachmentBusy.value);
 
@@ -58,7 +58,7 @@ function updatePhotos(photos: readonly TaskAttachment[]) {
 }
 
 function submit() {
-  if (busy.value || !reference.value || pending.value) return;
+  if (busy.value || !reference.value || submitted.value) return;
 
   const photo = files.value[0];
 
@@ -71,27 +71,25 @@ function submit() {
     response: {
       attachment_id: photo.id,
       reference_id: reference.value.id,
+      // The deployed photo trigger identifies submissions by this legacy field.
       submitted_for_review: true,
     },
-    complete: false,
+    complete: true,
   });
 }
 </script>
 
 <template>
-  <DecemberTaskLayout v-bind="props" title="Повтори, если сможешь!" :result="completed || pending" :finished="completed || pending" mandatory @back="emit('back')" @retry="emit('retry')">
-    <div v-if="!completed && !pending" class="december-copy">
+  <DecemberTaskLayout v-bind="props" title="Повтори, если сможешь!" :result="completed || submitted" :finished="completed || submitted" mandatory @back="emit('back')" @retry="emit('retry')">
+    <div v-if="!completed && !submitted" class="december-copy">
       <p>В середине декабря список рабочих задач и домашних дел обычно растет быстрее, чем сокращается. За отчетами, встречами и подготовкой к праздникам не всегда найдется время на фотографии с коллегами. Сегодня это можно исправить!</p>
       <p>Нажмите «Сделать фото», соберите желающих и повторите предложенный кадр: позу, выражение лица или композицию. Не подходит референс? Нажмите «Другой кадр», появится новое фото.</p>
       <p>Если фотографировались вместе с коллегами, каждый участник снимка может загрузить его в свою форму — общее фото зачтется каждому, кто его отправит.</p>
       <p>Загрузите готовую фотографию в форму.</p>
       <MandatoryTaskNote />
     </div>
-    <div v-if="completed || pending" class="december-stack photo-form">
+    <div v-if="completed || submitted" class="december-stack photo-form">
       <h2>{{ completed ? 'Задание выполнено' : 'Фото отправлено!' }}</h2>
-      <p v-if="!completed" class="photo-status" role="status">На проверке</p>
-      <p v-if="!completed">После проверки результат появится в вашем прогрессе.</p>
-
     </div>
     <div v-else-if="!reference" class="photo-form">
       <button class="december-button task-action" type="button" @click="chooseFrame">Сделать фото</button>
