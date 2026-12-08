@@ -30,15 +30,16 @@ export function renderGratitudeEmail(letter: {
 
   return {
     subject: 'Вам письмо благодарности · ГЕРОФАРМ',
+
     text,
 
     html: `<!doctype html>
 <html lang="ru"
-  xmlns:v="urn:schemas-microsoft-com:vml"
   xmlns:o="urn:schemas-microsoft-com:office:office">
 
 <head>
   <meta charset="utf-8">
+
   <meta name="viewport"
     content="width=device-width,initial-scale=1">
 
@@ -61,13 +62,14 @@ export function renderGratitudeEmail(letter: {
       supported-color-schemes: light;
     }
 
-    body, table, td, p {
+    body {
       margin: 0;
       padding: 0;
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
     }
 
     table {
-      border-collapse: collapse;
       mso-table-lspace: 0pt;
       mso-table-rspace: 0pt;
     }
@@ -80,52 +82,45 @@ export function renderGratitudeEmail(letter: {
       -ms-interpolation-mode: bicubic;
     }
 
-    .outer {
+    .email-container {
       width: 100%;
       max-width: 600px;
     }
 
-    .content-pad {
-      padding: 38px 38px 20px;
-    }
-
-    .paper-pad {
-      padding: 35px 28px 42px;
-    }
-
-    .envelope-front {
-      height: 110px;
-    }
-
     @media screen and (max-width: 600px) {
-      .content-pad {
-        padding: 24px 16px 16px !important;
-      }
-
-      .paper-pad {
-        padding: 28px 16px 32px !important;
+      .content-padding {
+        padding: 28px 20px 34px !important;
       }
 
       .heading {
         font-size: 32px !important;
-        line-height: 1.15 !important;
+        line-height: 38px !important;
+      }
+
+      .message-padding {
+        padding: 24px 18px !important;
       }
 
       .message {
-        font-size: 17px !important;
-        line-height: 1.6 !important;
+        font-size: 16px !important;
+        line-height: 25px !important;
       }
 
-      .signature-name {
-        font-size: 20px !important;
+      .header-image {
+        width: 100% !important;
+        height: auto !important;
+      }
+    }
+
+    @media screen and (max-width: 380px) {
+      .content-padding {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
       }
 
-      .envelope-front {
-        height: 85px !important;
-      }
-
-      .envelope-side {
-        width: 8px !important;
+      .heading {
+        font-size: 28px !important;
+        line-height: 34px !important;
       }
     }
   </style>
@@ -141,13 +136,13 @@ export function renderGratitudeEmail(letter: {
 
   <div style="
     display:none;
+    max-height:0;
+    max-width:0;
+    overflow:hidden;
+    opacity:0;
     font-size:1px;
     line-height:1px;
     color:#fff4e1;
-    max-height:0;
-    max-width:0;
-    opacity:0;
-    overflow:hidden;
     mso-hide:all;
   ">
     Коллега отправил вам новогоднюю благодарность.
@@ -155,63 +150,95 @@ export function renderGratitudeEmail(letter: {
 
   <!-- ВНЕШНИЙ КОНТЕЙНЕР -->
 
-  <table role="presentation"
+  <table
+    role="presentation"
     width="100%"
     cellpadding="0"
     cellspacing="0"
     border="0"
-    bgcolor="#fff4e1">
-
+    bgcolor="#fff4e1"
+    style="
+      width:100%;
+      background-color:#fff4e1;
+      border-collapse:collapse;
+    "
+  >
     <tr>
       <td align="center" valign="top">
 
+        <!-- ФИКСИРОВАННАЯ ШИРИНА ДЛЯ OUTLOOK -->
+
         <!--[if mso]>
-        <table role="presentation"
+        <table
+          role="presentation"
           width="600"
-          align="center"
           cellpadding="0"
           cellspacing="0"
-          border="0">
-          <tr><td>
+          border="0"
+          align="center"
+        >
+          <tr>
+            <td>
         <![endif]-->
 
-        <table role="presentation"
-          class="outer"
+        <!-- ОСНОВНОЕ ПИСЬМО -->
+
+        <table
+          role="presentation"
+          class="email-container"
           width="100%"
           cellpadding="0"
           cellspacing="0"
           border="0"
+          bgcolor="#fff4e1"
           style="
             width:100%;
             max-width:600px;
             background-color:#fff4e1;
-          ">
+            border-radius:24px;
+            border-collapse:separate;
+            border-spacing:0;
+            overflow:hidden;
+          "
+        >
 
           <!-- ====================== -->
-          <!-- ШАПКА: ЕДИНСТВЕННАЯ КАРТИНКА -->
+          <!-- ШАПКА ПИСЬМА -->
           <!-- ====================== -->
 
           <tr>
             <td
               align="center"
-              bgcolor="#bf4215"
-              style="padding:0;"
+              bgcolor="#bd4215"
+              style="
+                padding:0;
+                font-size:0;
+                line-height:0;
+                background-color:#bd4215;
+                border-radius:24px 24px 0 0;
+                overflow:hidden;
+              "
             >
+
               <img
+                class="header-image"
                 src="${HEADER_URL}"
                 width="600"
-                alt="Новогодний адвент-календарь ГЕРОФАРМ"
+                alt="ГЕРОФАРМ — Новогодний адвент-календарь"
                 style="
                   display:block;
                   width:100%;
                   max-width:600px;
                   height:auto;
                   border:0;
+                  border-radius:24px 24px 0 0;
                   color:#fff4e1;
                   font-family:Arial,sans-serif;
-                  font-size:20px;
+                  font-size:18px;
+                  line-height:24px;
                 "
               >
+
             </td>
           </tr>
 
@@ -221,400 +248,202 @@ export function renderGratitudeEmail(letter: {
 
           <tr>
             <td
-              class="content-pad"
-              style="padding:38px 38px 20px;"
+              class="content-padding"
+              bgcolor="#fff4e1"
+              style="
+                padding:32px 40px 42px;
+                background-color:#fff4e1;
+                border-radius:0 0 24px 24px;
+              "
             >
 
-              <table role="presentation"
+              <table
+                role="presentation"
                 width="100%"
                 cellpadding="0"
                 cellspacing="0"
-                border="0">
+                border="0"
+                style="
+                  width:100%;
+                  border-collapse:collapse;
+                "
+              >
+
+                <!-- НАДЗАГОЛОВОК -->
 
                 <tr>
+                  <td style="
+                    font-family:Inter,Arial,Helvetica,sans-serif;
+                    font-size:12px;
+                    line-height:16px;
+                    font-weight:700;
+                    color:#a7280b;
+                    text-align:left;
+                  ">
+                    8 ДЕКАБРЯ · ДЕНЬ БЛАГОДАРНОСТЕЙ
+                  </td>
+                </tr>
 
-                  <!-- ЛЕВЫЙ КРАЙ КОНВЕРТА -->
-
+                <tr>
                   <td
-                    class="envelope-side"
-                    width="12"
-                    valign="bottom"
-                    bgcolor="#791b08"
+                    height="8"
                     style="
-                      width:12px;
+                      height:8px;
                       font-size:0;
-                      line-height:0;
-                      background-color:#791b08;
-                      background-image:linear-gradient(
-                        to bottom,
-                        #fff4e1 0px,
-                        #fff4e1 75px,
-                        #791b08 75px,
-                        #791b08 100%
-                      );
+                      line-height:8px;
+                    "
+                  >&nbsp;</td>
+                </tr>
+
+                <!-- ЗАГОЛОВОК -->
+
+                <tr>
+                  <td
+                    class="heading"
+                    style="
+                      font-family:'STIX Two Text',Georgia,
+                        'Times New Roman',serif;
+                      font-size:38px;
+                      line-height:46px;
+                      font-weight:400;
+                      color:#623c28;
+                      text-align:left;
                     "
                   >
-                    &nbsp;
+                    Вам сказали спасибо!
                   </td>
+                </tr>
 
-                  <!-- ЛИСТОК ПИСЬМА -->
+                <!-- ОТСТУП ПЕРЕД КАРТОЧКОЙ -->
 
-                  <td valign="top">
-
-                    <table role="presentation"
-                      width="100%"
-                      cellpadding="0"
-                      cellspacing="0"
-                      border="0"
-                      bgcolor="#fffbf5"
-                      style="
-                        background-color:#fffbf5;
-                        border:1px solid #c99b69;
-                      ">
-
-                      <tr>
-                        <td style="padding:8px;">
-
-                          <!-- ВТОРАЯ РАМКА -->
-
-                          <table role="presentation"
-                            width="100%"
-                            cellpadding="0"
-                            cellspacing="0"
-                            border="0"
-                            style="
-                              border:1px solid #c99b69;
-                              background-color:#fffbf5;
-                            ">
-
-                            <tr>
-                              <td
-                                class="paper-pad"
-                                style="padding:35px 28px 42px;"
-                              >
-
-                                <!-- НАДЗАГОЛОВОК -->
-
-                                <p style="
-                                  font-family:Arial,Helvetica,sans-serif;
-                                  font-size:12px;
-                                  line-height:18px;
-                                  font-weight:bold;
-                                  letter-spacing:0.6px;
-                                  color:#ad2c11;
-                                  margin:0;
-                                ">
-                                  ДЛЯ ВАС — ОТ КОЛЛЕГИ
-                                </p>
-
-                                <table role="presentation"
-                                  width="100%"
-                                  cellpadding="0"
-                                  cellspacing="0">
-                                  <tr>
-                                    <td height="14"
-                                      style="font-size:0;line-height:14px;">
-                                      &nbsp;
-                                    </td>
-                                  </tr>
-                                </table>
-
-                                <!-- ЗАГОЛОВОК -->
-
-                                <p class="heading" style="
-                                  font-family:Georgia,'Times New Roman',serif;
-                                  font-size:39px;
-                                  line-height:1.15;
-                                  font-weight:normal;
-                                  color:#603e2d;
-                                  margin:0;
-                                ">
-                                  Вам сказали спасибо!
-                                </p>
-
-                                <table role="presentation"
-                                  width="100%"
-                                  cellpadding="0"
-                                  cellspacing="0">
-                                  <tr>
-                                    <td height="24"
-                                      style="font-size:0;line-height:24px;">
-                                      &nbsp;
-                                    </td>
-                                  </tr>
-                                </table>
-
-                                <!-- ЗОЛОТИСТАЯ ЛИНИЯ -->
-
-                                <table role="presentation"
-                                  width="100%"
-                                  cellpadding="0"
-                                  cellspacing="0">
-                                  <tr>
-                                    <td
-                                      height="1"
-                                      bgcolor="#d3ab7d"
-                                      style="
-                                        height:1px;
-                                        font-size:0;
-                                        line-height:1px;
-                                      "
-                                    >
-                                      &nbsp;
-                                    </td>
-                                  </tr>
-                                </table>
-
-                                <table role="presentation"
-                                  width="100%"
-                                  cellpadding="0"
-                                  cellspacing="0">
-                                  <tr>
-                                    <td height="25"
-                                      style="font-size:0;line-height:25px;">
-                                      &nbsp;
-                                    </td>
-                                  </tr>
-                                </table>
-
-                                <!-- ТЕКСТ БЛАГОДАРНОСТИ -->
-
-                                <div
-                                  class="message"
-                                  style="
-                                    font-family:Arial,Helvetica,sans-serif;
-                                    font-size:19px;
-                                    line-height:1.6;
-                                    color:#704b32;
-                                    overflow-wrap:break-word;
-                                    word-wrap:break-word;
-                                  "
-                                >${gratitudeHtml}</div>
-
-                                <table role="presentation"
-                                  width="100%"
-                                  cellpadding="0"
-                                  cellspacing="0">
-                                  <tr>
-                                    <td height="32"
-                                      style="font-size:0;line-height:32px;">
-                                      &nbsp;
-                                    </td>
-                                  </tr>
-                                </table>
-
-                                <!-- ПОДПИСЬ -->
-
-                                <p style="
-                                  font-family:Arial,Helvetica,sans-serif;
-                                  font-size:15px;
-                                  line-height:1.5;
-                                  color:#896044;
-                                  margin:0 0 6px;
-                                ">
-                                  С наилучшими пожеланиями,
-                                </p>
-
-                                <p
-                                  class="signature-name"
-                                  style="
-                                    font-family:Georgia,'Times New Roman',serif;
-                                    font-size:23px;
-                                    line-height:1.35;
-                                    color:#ad2c11;
-                                    margin:0;
-                                    overflow-wrap:break-word;
-                                    word-wrap:break-word;
-                                  "
-                                >${senderNameHtml}</p>
-
-                              </td>
-                            </tr>
-                          </table>
-
-                        </td>
-                      </tr>
-                    </table>
-
-                  </td>
-
-                  <!-- ПРАВЫЙ КРАЙ КОНВЕРТА -->
-
+                <tr>
                   <td
-                    class="envelope-side"
-                    width="12"
-                    valign="bottom"
-                    bgcolor="#791b08"
+                    height="14"
                     style="
-                      width:12px;
+                      height:14px;
                       font-size:0;
-                      line-height:0;
-                      background-color:#791b08;
-                      background-image:linear-gradient(
-                        to bottom,
-                        #fff4e1 0px,
-                        #fff4e1 75px,
-                        #791b08 75px,
-                        #791b08 100%
-                      );
+                      line-height:14px;
                     "
-                  >
-                    &nbsp;
-                  </td>
-
+                  >&nbsp;</td>
                 </tr>
 
                 <!-- ====================== -->
-                <!-- ПЕРЕДНЯЯ ЧАСТЬ КОНВЕРТА -->
+                <!-- КАРТОЧКА БЛАГОДАРНОСТИ -->
                 <!-- ====================== -->
 
                 <tr>
-                  <td
-                    colspan="3"
-                    bgcolor="#ad3015"
-                    style="
-                      padding:0;
-                      font-size:0;
-                      line-height:0;
-                      background-color:#ad3015;
-                    "
-                  >
+                  <td>
 
-                    <!-- СОВРЕМЕННЫЕ ПОЧТОВЫЕ КЛИЕНТЫ -->
-
-                    <!--[if !mso]><!-->
-
-                    <table role="presentation"
+                    <table
+                      role="presentation"
                       width="100%"
                       cellpadding="0"
                       cellspacing="0"
                       border="0"
-                      bgcolor="#ad3015">
-
-                      <tr>
-                        <td
-                          class="envelope-front"
-                          height="110"
-                          style="
-                            height:110px;
-                            font-size:0;
-                            line-height:0;
-                            background-color:#ad3015;
-
-                            background-image:
-                              linear-gradient(
-                                to bottom left,
-                                transparent 49.5%,
-                                #df9259 49.8%,
-                                #92240c 50.2%,
-                                transparent 50.5%
-                              ),
-                              linear-gradient(
-                                to bottom right,
-                                transparent 49.5%,
-                                #df9259 49.8%,
-                                #92240c 50.2%,
-                                transparent 50.5%
-                              ),
-                              linear-gradient(
-                                to bottom right,
-                                #ad3015 49.5%,
-                                #d67a39 50%,
-                                #c4421b 50.5%
-                              ),
-                              linear-gradient(
-                                to bottom left,
-                                #ad3015 49.5%,
-                                #d67a39 50%,
-                                #c4421b 50.5%
-                              );
-
-                            background-size:
-                              50% 100%,
-                              50% 100%,
-                              50% 100%,
-                              50% 100%;
-
-                            background-position:
-                              left top,
-                              right top,
-                              left top,
-                              right top;
-
-                            background-repeat:no-repeat;
-
-                            border-top:1px solid #d68b48;
-                            border-bottom:2px solid #791b08;
-                          "
-                        >
-                          &nbsp;
-                        </td>
-                      </tr>
-                    </table>
-
-                    <!--<![endif]-->
-
-                    <!-- КЛАССИЧЕСКИЙ OUTLOOK: VML -->
-
-                    <!--[if mso]>
-
-                    <v:group
-                      coordorigin="0,0"
-                      coordsize="524,110"
+                      bgcolor="#fcf8ed"
                       style="
-                        position:relative;
-                        width:524px;
-                        height:110px;
+                        width:100%;
+                        table-layout:fixed;
+                        background-color:#fcf8ed;
+                        border:1px solid #dfc49e;
+                        border-radius:16px;
+                        border-collapse:separate;
+                        border-spacing:0;
                       "
                     >
 
-                      <v:rect
-                        fillcolor="#ad3015"
-                        stroked="false"
-                        style="
-                          position:absolute;
-                          left:0;
-                          top:0;
-                          width:524;
-                          height:110;
-                        "
-                      />
+                      <tr>
+                        <td
+                          class="message-padding"
+                          style="
+                            padding:34px 24px 22px;
+                            background-color:#fcf8ed;
+                            border-radius:16px;
+                          "
+                        >
 
-                      <v:shape
-                        coordsize="524,110"
-                        path="m 0,110 l 262,18,524,110 x e"
-                        fillcolor="#c4421b"
-                        strokecolor="#d67a39"
-                        strokeweight="1px"
-                        style="
-                          position:absolute;
-                          left:0;
-                          top:0;
-                          width:524;
-                          height:110;
-                        "
-                      />
+                          <!-- ДИНАМИЧЕСКИЙ ТЕКСТ -->
 
-                      <v:shape
-                        coordsize="524,110"
-                        path="m 0,0 l 262,84,524,0 x e"
-                        fillcolor="#ad3015"
-                        strokecolor="#d68b48"
-                        strokeweight="1px"
-                        style="
-                          position:absolute;
-                          left:0;
-                          top:0;
-                          width:524;
-                          height:110;
-                        "
-                      />
+                          <div
+                            class="message"
+                            style="
+                              margin:0;
+                              padding:0;
+                              font-family:Inter,Arial,
+                                Helvetica,sans-serif;
+                              font-size:17px;
+                              line-height:26px;
+                              font-weight:400;
+                              color:#70492c;
+                              text-align:left;
+                              overflow-wrap:break-word;
+                              word-wrap:break-word;
+                              word-break:break-word;
+                            "
+                          >${gratitudeHtml}</div>
 
-                    </v:group>
+                        </td>
+                      </tr>
 
-                    <![endif]-->
+                    </table>
 
                   </td>
+                </tr>
+
+                <!-- ОТСТУП ПЕРЕД ПОДПИСЬЮ -->
+
+                <tr>
+                  <td
+                    height="18"
+                    style="
+                      height:18px;
+                      font-size:0;
+                      line-height:18px;
+                    "
+                  >&nbsp;</td>
+                </tr>
+
+                <!-- ====================== -->
+                <!-- ПОДПИСЬ -->
+                <!-- ====================== -->
+
+                <tr>
+                  <td style="
+                    font-family:Inter,Arial,Helvetica,sans-serif;
+                    font-size:15px;
+                    line-height:22px;
+                    font-weight:400;
+                    color:#836045;
+                    text-align:left;
+                  ">
+                    С наилучшими пожеланиями,
+                  </td>
+                </tr>
+
+                <tr>
+                  <td
+                    height="3"
+                    style="
+                      height:3px;
+                      font-size:0;
+                      line-height:3px;
+                    "
+                  >&nbsp;</td>
+                </tr>
+
+                <!-- ДИНАМИЧЕСКОЕ ИМЯ -->
+
+                <tr>
+                  <td style="
+                    font-family:Inter,Arial,Helvetica,sans-serif;
+                    font-size:17px;
+                    line-height:22px;
+                    font-weight:700;
+                    color:#623c28;
+                    text-align:left;
+                    overflow-wrap:break-word;
+                    word-wrap:break-word;
+                  ">${senderNameHtml}</td>
                 </tr>
 
               </table>
@@ -622,35 +451,11 @@ export function renderGratitudeEmail(letter: {
             </td>
           </tr>
 
-          <!-- ====================== -->
-          <!-- ПОДВАЛ ПИСЬМА -->
-          <!-- ====================== -->
-
-          <tr>
-            <td
-              align="center"
-              style="padding:4px 20px 30px;"
-            >
-
-              <p style="
-                font-family:Arial,Helvetica,sans-serif;
-                font-size:10px;
-                line-height:16px;
-                letter-spacing:1.6px;
-                color:#896044;
-                text-align:center;
-                margin:0;
-              ">
-                ПРАЗДНИЧНАЯ ПОЧТА ГЕРОФАРМ
-              </p>
-
-            </td>
-          </tr>
-
         </table>
 
         <!--[if mso]>
-          </td></tr>
+            </td>
+          </tr>
         </table>
         <![endif]-->
 
