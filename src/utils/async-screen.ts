@@ -11,7 +11,7 @@ function loadWithTimeout(loader: () => Promise<{ default: Component }>) {
   });
 }
 
-export function asyncScreen(loader: () => Promise<{ default: Component }>) {
+export function asyncScreen(loader: () => Promise<{ default: Component }>, { decorative = false } = {}) {
   let module: Promise<{ default: Component }> | undefined;
   return defineComponent({
     inheritAttrs: false,
@@ -19,15 +19,17 @@ export function asyncScreen(loader: () => Promise<{ default: Component }>) {
       const { track } = useScreenReadiness();
       const screen = shallowRef<Component>();
       const failed = shallowRef(false);
-      void track((module ??= loadWithTimeout(loader)).then(result => {
+      const work = (module ??= loadWithTimeout(loader)).then(result => {
         screen.value = result.default;
       }, error => {
-        if (error instanceof ModuleTimeout) reportResourceFailure('module', 'timeout', undefined, true);
+        if (error instanceof ModuleTimeout) reportResourceFailure('module', 'timeout', undefined, !decorative);
+        else if (decorative) reportResourceFailure('module', 'load');
         else reportNavigationFailure(error);
         module = undefined;
         failed.value = true;
-      }));
-      return () => screen.value ? h(screen.value, attrs, slots) : failed.value ? h(AsyncLoadError) : null;
+      });
+      if (!decorative) void track(work);
+      return () => screen.value ? h(screen.value, attrs, slots) : failed.value && !decorative ? h(AsyncLoadError) : null;
     },
   });
 }

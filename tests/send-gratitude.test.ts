@@ -79,9 +79,12 @@ describe('gratitude email and Postbox transport', () => {
   it('preserves the original text and safely escapes every HTML substitution', () => {
     const email = renderGratitudeEmail({ message: '<img src=x onerror="alert(1)"> & \'hello\'\nСпасибо', anonymous: false, senderName: '<b>Иван</b>' });
     expect(email.text).toBe('<img src=x onerror="alert(1)"> & \'hello\'\nСпасибо\n\nС наилучшими пожеланиями,\n<b>Иван</b>\n\nПраздничная почта ГЕРОФАРМ');
-    expect(email.html).not.toContain('<img');
-    expect(email.html).not.toContain('<b>');
+    const images = email.html.match(/<img\b[^>]*>/gi) ?? [];
+    expect(images).toHaveLength(1);
+    expect(images[0]).toContain('src="https://geropharm-advent.ru/email/gratitude/header.png"');
+    expect(email.html).not.toContain('<b>Иван</b>');
     expect(email.html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;hello&#39;');
+    expect(email.html).toContain('&lt;b&gt;Иван&lt;/b&gt;');
     const anonymous = renderGratitudeEmail({ ...letter, anonymous: true });
     expect(anonymous.text).toContain('Твой тайный Дед Мороз');
     expect(anonymous.html).not.toContain('Иван');

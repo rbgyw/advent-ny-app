@@ -2,6 +2,7 @@ import { inject, ref, type Ref, type InjectionKey } from 'vue';
 
 export interface ScreenReadiness {
   ready: Readonly<Ref<boolean>>;
+  // Track initial work through settlement. Views own their recoverable data errors.
   track: <T>(work: Promise<T>) => Promise<T>;
 }
 

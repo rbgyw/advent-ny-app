@@ -43,7 +43,7 @@ import desktopTitle from '../assets/calendar/desktop/title.svg'
 const desktopMedia = window.matchMedia('(min-width: 640px)')
 const desktop = ref(desktopMedia.matches)
 function updateDesktop() { desktop.value = desktopMedia.matches }
-const CalendarIllustration = asyncScreen(() => import('../components/CalendarIllustration.vue'))
+const CalendarIllustration = asyncScreen(() => import('../components/CalendarIllustration.vue'), { decorative: true })
 const { track } = useScreenReadiness()
 const router = useRouter()
 const authStore = useAuthStore()
@@ -56,33 +56,21 @@ const supportDialog = ref<InstanceType<typeof SupportDialog>>()
 const scene = ref<HTMLElement>()
 const titleLoad = new AbortController()
 const houseImage = shallowRef<HTMLImageElement>()
-const houseState = ref<'loading' | 'ready' | 'fallback'>('loading')
+const houseState = ref<'ready' | 'fallback'>('fallback')
 const setHouseImage: VNodeRef = element => {
   houseImage.value = element instanceof HTMLImageElement ? element : undefined
 }
 watch(houseImage, (image, _, onCleanup) => {
-  houseState.value = 'loading'
+  houseState.value = 'fallback'
   const request = new AbortController()
-  const timeout = setTimeout(() => { houseState.value = 'fallback' }, OPTIONAL_RESOURCE_TIMEOUT)
-  onCleanup(() => { clearTimeout(timeout); request.abort() })
+  onCleanup(() => request.abort())
   if (image) {
     void imageReady(image, request.signal).then(() => {
       if (!request.signal.aborted) houseState.value = 'ready'
-    }, () => {
-      if (!request.signal.aborted) houseState.value = 'fallback'
-    }).finally(() => clearTimeout(timeout))
+    }, () => { /* Keep the numbered windows if the house cannot be decoded. */ })
   }
 }, { immediate: true, flush: 'sync' })
-void track(new Promise<void>(resolve => {
-  const stop = watch(houseState, state => {
-    if (state === 'loading') return
-    stop()
-    resolve()
-  })
-  onBeforeUnmount(() => { stop(); resolve() })
-}))
-
-function trackTitle() {
+async function prepareTitleImages() {
   const images = [...(scene.value?.querySelectorAll<HTMLImageElement>('[data-calendar-title]') ?? [])]
   const timeout = setTimeout(() => titleLoad.abort(), OPTIONAL_RESOURCE_TIMEOUT)
   const work = images.map(async image => {
@@ -94,7 +82,7 @@ function trackTitle() {
       image.setAttribute('data-screen-image-fallback', '')
     }
   })
-  void track(Promise.all(work).finally(() => clearTimeout(timeout)))
+  await Promise.all(work).finally(() => clearTimeout(timeout))
 }
 
 const assignments = computed(() => new Map(calendarStore.tasks.map(task => [task.position, task])))
@@ -178,7 +166,7 @@ function deactivate() {
   desktopMedia.removeEventListener('change', updateDesktop)
 }
 onMounted(() => {
-  trackTitle()
+  void prepareTitleImages()
   activate()
 })
 onActivated(activate)
@@ -243,7 +231,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
       </div>
 
       <div class="calendar-building">
-        <DesignCanvas class="calendar-stage" :width="desktop ? 1440 : 393" :height="desktop ? 811 : 852" role="region" aria-label="Календарь на 25 дней" :aria-busy="calendarStore.loading || houseState === 'loading'">
+        <DesignCanvas class="calendar-stage" :width="desktop ? 1440 : 393" :height="desktop ? 811 : 852" role="region" aria-label="Календарь на 25 дней" :aria-busy="calendarStore.loading">
           <div class="calendar-canvas" :data-house="houseState">
             <component :is="desktop ? DesktopCalendarIllustration : CalendarIllustration" :house-ref="setHouseImage" :available-days="windows.filter(window => window.available).map(window => window.day)" />
             <AppButton v-for="window in windows" :key="window.day" class="calendar-window" :class="{ 'is-today': window.isToday, 'is-door': window.day === 25, 'is-mandatory': window.mandatory, 'is-locked': !window.available }" :style="window.bounds" type="button" :disabled="waitingForAssignments" :aria-disabled="!window.available" :aria-label="window.label" :aria-current="window.isToday ? 'date' : undefined" :title="window.label" @click="openWindow(window.day)">
@@ -260,7 +248,6 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
 
             <div v-if="calendarStore.error" class="calendar-notice" role="alert"><p>{{ calendarStore.error }}</p><AppButton type="button" @click="loadCalendar(user?.id, true)">Попробовать ещё раз</AppButton></div>
             <p v-else-if="!calendarStore.loading && !calendarStore.tasks.length" class="calendar-notice" role="status">Задания пока не назначены. Загляните чуть позже.</p>
-            <p v-else-if="houseState === 'loading'" class="calendar-notice" role="status">Загружаем домик календаря…</p>
             <p v-if="error" class="calendar-notice calendar-auth-error" role="alert">{{ error }}</p>
           </div>
         </DesignCanvas>
@@ -360,10 +347,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
 .calendar-window { position:absolute; padding:0; border:0; background:transparent; border-radius:36px 36px 0 0; cursor:pointer; -webkit-tap-highlight-color:#fff0d033; }
 .calendar-window:disabled, .calendar-window.is-locked { cursor:default; }
 .calendar-window:not(:disabled):not(.is-locked):hover { box-shadow:inset 0 0 18px #fff2ce70; }
-.calendar-canvas:not([data-house='ready']) :deep(.calendar-illustration),
-.calendar-canvas[data-house='loading'] .calendar-window:not(:focus) { visibility: hidden; }
-/* Keep the current keyboard position when a resize swaps the facade. */
-.calendar-canvas[data-house='loading'] .calendar-window:focus { opacity: 0; pointer-events: none; }
+.calendar-canvas[data-house='fallback'] :deep(.calendar-illustration) { visibility: hidden; }
 .calendar-canvas[data-house='fallback'] .calendar-window { background: #fff0d0; color: #68381f; border: 2px solid #dfbc7f; font: 700 23px/1 var(--font-ui); }
 .calendar-canvas[data-house='fallback'] .calendar-window.is-locked { background: #64402e; color: #fff0d0; }
 .calendar-window:focus-visible,.calendar-daily:focus-visible,.calendar-brand-link:focus-visible,.calendar-menu summary:focus-visible,.calendar-menu-panel :focus-visible { outline:3px solid #2c624c; outline-offset:3px; }
