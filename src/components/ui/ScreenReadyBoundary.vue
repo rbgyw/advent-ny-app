@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, onErrorCaptured, provide, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, onErrorCaptured, provide, ref, watch } from 'vue';
 import { screenReadinessKey } from '../../composables/useScreenReadiness';
 import { navigationDestination, navigationPending, navigationError, screenPending, screenError, screenBackground, screenBackgroundLayer } from '../../router/status';
 import { observeScreenResources } from '../../utils/screen-resources';
@@ -15,7 +15,22 @@ const blocked = computed(() => !ready.value || navigationPending.value || screen
 const retain = computed(() => ready.value && props.retainDuringNavigation && navigationPending.value && !navigationError.value && !screenError.value);
 let mounted = false;
 let disposed = false;
-let failed = false;
+const owner = Symbol('screen');
+let active = true;
+let failure: 'timeout' | 'application' | undefined;
+
+function showFailure(kind: NonNullable<typeof failure>) {
+  failure = kind;
+  if (!isCurrent()) return;
+  if (kind === 'timeout' && screenError.value) return;
+  screenError.value = {
+    kind,
+    owner,
+    message: kind === 'timeout'
+      ? 'Загрузка занимает слишком много времени. Проверьте подключение и попробуйте снова.'
+      : 'Ошибка приложения при открытии экрана. Попробуйте обновить страницу.',
+  };
+}
 let resizeObserver: ResizeObserver | undefined;
 let backgroundObserver: MutationObserver | undefined;
 let pending = 0;
@@ -28,7 +43,7 @@ function resizeBackground() {
   resizeFrame = requestAnimationFrame(() => { if (isCurrent() && !ready.value) background(); });
 }
 
-function isCurrent() { return !disposed && props.destination === navigationDestination.value; }
+function isCurrent() { return active && !disposed && props.destination === navigationDestination.value; }
 function focusMain() {
   if (!isCurrent() || document.activeElement !== document.body) return;
   const page = root.value?.querySelector('main');
@@ -57,7 +72,7 @@ function background() {
 }
 
 async function check() {
-  if (!mounted || pending || ready.value || failed || !isCurrent()) return;
+  if (!mounted || pending || ready.value || failure === 'application' || !isCurrent()) return;
   const attempt = ++version;
   try {
     await nextTick();
@@ -71,6 +86,10 @@ async function check() {
     window.removeEventListener('resize', resizeBackground);
     resizeObserver?.disconnect();
     backgroundObserver?.disconnect();
+    if (screenError.value?.owner === owner && screenError.value.kind === 'timeout') {
+      screenError.value = null;
+    }
+    failure = undefined;
     screenPending.value = false;
     clearTimeout(timeout);
     emit('ready');
@@ -81,8 +100,7 @@ async function check() {
   } catch {
     if (attempt === version && isCurrent()) {
       reportResourceFailure('screen', 'unexpected', undefined, true);
-      failed = true;
-      screenError.value = 'Ошибка приложения при открытии экрана. Попробуйте обновить страницу.';
+      showFailure('application');
       clearTimeout(timeout);
     }
   }
@@ -91,15 +109,16 @@ async function check() {
 // Redirecting back to the already-mounted page does not mount a new boundary.
 // Restore its readiness after a cancelled/redirected navigation resets status.
 watch([navigationPending, navigationDestination], () => {
-  if (isCurrent() && ready.value && !navigationPending.value) screenPending.value = false;
+  if (!isCurrent() || navigationPending.value) return;
+  if (failure) showFailure(failure);
+  if (ready.value) screenPending.value = false;
+  else void check();
 });
 onErrorCaptured(() => {
-  if (!isCurrent()) return false;
-  failed = true;
   version++;
   clearTimeout(timeout);
   reportResourceFailure('screen', 'unexpected', undefined, true);
-  screenError.value = 'Ошибка приложения при открытии экрана. Попробуйте обновить страницу.';
+  showFailure('application');
   return false;
 });
 
@@ -117,6 +136,7 @@ provide(screenReadinessKey, {
 });
 onMounted(() => {
   mounted = true;
+  if (isCurrent()) screenPending.value = true;
   window.addEventListener('resize', resizeBackground);
   resizeObserver = new ResizeObserver(resizeBackground);
   if (root.value) {
@@ -127,21 +147,32 @@ onMounted(() => {
     backgroundObserver.observe(root.value, { subtree: true, attributes: true, childList: true, characterData: true });
   }
   timeout = setTimeout(() => {
-    if (isCurrent() && !ready.value) {
-      reportResourceFailure('screen', 'timeout', undefined, true);
-      failed = true;
-      screenError.value = 'Загрузка занимает слишком много времени. Проверьте подключение и попробуйте снова.';
+    if (!ready.value && failure !== 'application') {
+      if (isCurrent()) reportResourceFailure('screen', 'timeout', undefined, true);
+      showFailure('timeout');
     }
   }, 30_000);
   void check();
 });
 onActivated(() => {
+  active = true;
+  if (failure && isCurrent()) showFailure(failure);
   if (!ready.value) { void check(); return; }
   if (!isCurrent()) return;
   screenPending.value = false;
   void nextTick(focusMain);
 });
-onBeforeUnmount(() => { disposed = true; stopResources?.(); clearTimeout(timeout); cancelAnimationFrame(resizeFrame); window.removeEventListener('resize', resizeBackground); resizeObserver?.disconnect(); backgroundObserver?.disconnect(); });
+onDeactivated(() => { active = false; });
+onBeforeUnmount(() => {
+  disposed = true;
+  if (screenError.value?.owner === owner) screenError.value = null;
+  stopResources?.();
+  clearTimeout(timeout);
+  cancelAnimationFrame(resizeFrame);
+  window.removeEventListener('resize', resizeBackground);
+  resizeObserver?.disconnect();
+  backgroundObserver?.disconnect();
+});
 </script>
 
 <template>
