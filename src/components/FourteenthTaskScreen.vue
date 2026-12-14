@@ -109,8 +109,8 @@ function submit() {
   }
 
   const answer = findRaskobkiAnswer(guess.value);
-  invalid.value = !answer || (answer === 'technologist' && !revealed('process'));
-  if (invalid.value || !answer) {
+  invalid.value = !answer;
+  if (!answer) {
     feedback.value = 'Пока не подходит. Попробуйте другой ответ или переключитесь на соседнюю подсказку';
     return;
   }
@@ -119,13 +119,17 @@ function submit() {
     return;
   }
 
-  solved.value.push(answer);
+  const answers: readonly RaskobkiAnswer[] = answer === 'technologist' ? ['process', answer] : [answer];
+  const newlySolved = answers.filter(candidate => !solved.value.includes(candidate));
+  solved.value.push(...newlySolved);
   if (progressKey.value) {
     try {
       // Store each answer separately so parallel tabs cannot overwrite each other's progress.
-      localStorage.setItem(`${progressKey.value}:${answer}`, '1');
+      for (const candidate of newlySolved) {
+        localStorage.setItem(`${progressKey.value}:${candidate}`, '1');
+      }
     } catch {
-      // Keep the answer in memory if the browser denies the write.
+      // Keep the answers in memory if the browser denies the write.
     }
   }
   guess.value = '';
