@@ -31,7 +31,7 @@ function retry() { window.location.reload(); }
   <ScreenLoader v-if="navigationError || screenError || (!returningToCalendar && (navigationPending || screenPending))"
     :label="splash ? 'Загружаем заставку…' : task ? 'Загружаем задание...' : 'Открываем календарь...'"
     :data-splash="splash ? '' : undefined"
-    :theme="theme" :background="screenBackground" :background-layer="screenBackgroundLayer" :error="navigationError || screenError" @retry="retry" />
+    :theme="theme" :background="screenBackground" :background-layer="screenBackgroundLayer" :error="navigationError || screenError?.message" @retry="retry" />
   <RouterView v-slot="{ Component, route }">
     <KeepAlive :key="calendarOwner">
       <ScreenReadyBoundary v-if="Component && route.name === 'calendar'" :destination="route.fullPath" @ready="cachedCalendarReady = true">

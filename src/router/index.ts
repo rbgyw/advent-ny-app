@@ -91,7 +91,7 @@ router.beforeEach(to => {
   navigationError.value = ''
   navigationPending.value = true
   screenPending.value = true
-  screenError.value = ''
+  screenError.value = null
   screenBackground.value = ''
   screenBackgroundLayer.value = undefined
 })

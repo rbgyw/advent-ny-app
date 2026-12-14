@@ -37,12 +37,31 @@ test('calendar waits for data but reveals controls before a slow decorative laye
   await expect.poll(() => page.locator('.calendar-page img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
 });
 
+test('late calendar responses clear the timeout without a page reload', async ({ page }) => {
+  await page.clock.install();
+  await mockBackend(page, { completed: true });
+  const responses = barrier(), requested = barrier();
+  await page.route('**/rest/v1/task_responses?*', async route => {
+    requested.release();
+    await responses.wait;
+    await route.fallback();
+  });
+  await page.goto('/calendar', { waitUntil: 'domcontentloaded' });
+  await requested.wait;
+  await page.clock.fastForward(30_001);
+  await expect(page.locator('.screen-loader')).toContainText('Загрузка занимает слишком много времени');
+  responses.release();
+  await expect(page.locator('.screen-loader')).toHaveCount(0);
+  await expect(page.locator('.calendar-window').first()).toBeEnabled();
+  await expect(page.locator('.calendar-completed').first()).toBeVisible();
+});
+
 const desktopHouse = /\/assets\/house-[\w-]{8}\.svg$/;
 for (const { width, asset } of [
   { width: 393, asset: '**/0b1c1bca-21d4-457e-923b-451b4ee96792-*.svg' },
   { width: 1440, asset: desktopHouse },
 ]) {
-  test(`calendar reveals the house and its windows together at ${width}px`, async ({ page }) => {
+  test(`calendar opens with usable fallback windows while the house loads at ${width}px`, async ({ page }) => {
     await mockBackend(page, { completed: true });
     await page.setViewportSize({ width, height: 900 });
     const house = barrier(), requested = barrier();
@@ -51,12 +70,13 @@ for (const { width, asset } of [
     await requested.wait;
     const canvas = page.locator('.calendar-canvas');
     const number = canvas.locator('[data-name="window-1"] > p');
-    await expect(page.locator('.screen-loader')).toBeVisible();
-    await expect(page.locator('.calendar-daily')).toBeHidden();
-    await expect(canvas).toHaveAttribute('data-house', 'loading');
+    await expect(page.locator('.screen-loader')).toHaveCount(0);
+    await expect(page.locator('.calendar-daily')).toBeVisible();
+    await expect(canvas).toHaveAttribute('data-house', 'fallback');
     await expect(number).toBeHidden();
-    await expect(canvas.locator('.calendar-window').first()).toBeHidden();
-    await expect(canvas.locator('.calendar-completed').first()).toBeHidden();
+    await expect(canvas.locator('.calendar-window').first()).toBeEnabled();
+    await expect(canvas.locator('.calendar-window').first()).toHaveText('1');
+    await expect(canvas.locator('.calendar-completed').first()).toBeVisible();
     house.release();
     await expect(canvas).toHaveAttribute('data-house', 'ready');
     await expect(number).toBeVisible();
@@ -79,7 +99,7 @@ test('windows remain usable when the calendar house is unavailable', async ({ pa
   await expect(page).toHaveURL('/task/1');
 });
 
-test('a direct task visit loads the calendar on return and never shows a partial scene', async ({ page }) => {
+test('a direct task visit opens the calendar on return while the title loads', async ({ page }) => {
   await mockBackend(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   const title = barrier(), requested = barrier();
@@ -97,8 +117,8 @@ test('a direct task visit loads the calendar on return and never shows a partial
   await requested.wait;
   await expect(page).toHaveURL('/calendar');
   await expect(page.locator('.calendar-canvas')).toHaveAttribute('data-house', 'ready');
-  await expect(page.locator('.screen-loader')).toBeVisible();
-  await expect(page.locator('.calendar-page')).toBeHidden();
+  await expect(page.locator('.screen-loader')).toHaveCount(0);
+  await expect(page.locator('.calendar-page')).toBeVisible();
   title.release();
   await expect(page.locator('.screen-loader')).toHaveCount(0);
   await expect(page.locator('.desktop-calendar-title')).toBeVisible();
@@ -297,7 +317,7 @@ test('a stalled optional image times out without blocking the calendar', async (
   await page.route('**/91-1115-*.svg', async route => { await asset.wait; await route.continue(); });
   try {
     await page.goto('/calendar', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.screen-loader')).toHaveCount(0, { timeout: 3_000 });
+    await expect(page.locator('.screen-loader')).toHaveCount(0);
     await expect(page.locator('.calendar-window').first()).toBeEnabled();
     await expect.poll(() => messages, { timeout: 7_000 }).toEqual(expect.arrayContaining([expect.stringMatching(/optional image timeout: .*\/assets\/91-1115-.*\.svg$/)]));
   } finally {

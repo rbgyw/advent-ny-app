@@ -92,29 +92,34 @@ export const useCalendarStore = defineStore("calendar", {
         this.saving = false;
         this.initializedUserId = null;
         this.loadedAt = 0;
+        this.loadedDate = "";
+        this.saveError = null;
+        this.saveErrorTaskId = null;
       }
       this.currentUserId = userId;
       this.loading = true;
       this.saving = false;
       this.error = null;
-      const promise = (async () => {
+      const promise = Promise.resolve().then(async () => {
         try {
+          controller.signal.throwIfAborted();
           const tasks = await calendarService.getUserCalendar(userId, {
             initialize: this.initializedUserId !== userId, signal: controller.signal,
           });
-          if (version !== this.loadVersion) return;
+          if (version !== this.loadVersion || controller.signal.aborted) return;
           this.tasks = tasks;
           this.initializedUserId = userId;
           this.loadedAt = Date.now();
           this.loadedDate = date;
         } catch (error) {
           if (version !== this.loadVersion || controller.signal.aborted) return;
+          controller.abort();
           this.error = errorMessage(error, "Не удалось загрузить календарь");
         } finally {
-          if (version === this.loadVersion) this.loading = false;
           if (pendingLoads.get(this)?.controller === controller) pendingLoads.delete(this);
+          if (version === this.loadVersion) this.loading = false;
         }
-      })();
+      });
       pendingLoads.set(this, { userId, controller, promise });
       return promise;
     },

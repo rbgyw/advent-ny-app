@@ -16,12 +16,47 @@ function readAssignment({ calendar_position, ...assignment }: StoredAssignment):
 
 const inconsistentCalendar = "Calendar assignments are inconsistent";
 
+const transientReadStatuses = new Set([502, 503, 504, 520]);
+const maxReadRetries = 2;
+
+function waitBeforeRetry(ms: number, signal: AbortSignal) {
+  return new Promise<void>(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish, { once: true });
+    if (signal.aborted) finish();
+  });
+}
+
+async function readCalendarData<T extends { status: number; error: { message: string } | null; data: unknown }>(
+  query: () => PromiseLike<T>,
+  signal: AbortSignal,
+): Promise<T['data']> {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    const result = await query();
+    signal.throwIfAborted();
+    if (!result.error) return result.data;
+    const networkFailure = result.status === 0 && result.error.message.startsWith('TypeError:');
+    if (attempt === maxReadRetries || (!networkFailure && !transientReadStatuses.has(result.status))) {
+      throw result.error;
+    }
+    await waitBeforeRetry(300 * 2 ** attempt, signal);
+  }
+}
+
 export const calendarService = {
   async getUserCalendar(userId: string, options: { initialize?: boolean; signal?: AbortSignal } = {}): Promise<CalendarTask[]> {
     const signal = options.signal ?? new AbortController().signal;
+    signal.throwIfAborted();
     let initializationFailed = false;
     if (options.initialize !== false) {
       let { error } = await supabase.rpc("prepare_advent_calendar").abortSignal(signal);
+      signal.throwIfAborted();
       if (error?.code === "PGRST202") {
         ({ error } = await supabase.rpc("initialize_user_calendar").abortSignal(signal));
       }
@@ -32,15 +67,11 @@ export const calendarService = {
     }
 
     // 1. Получаем персональные назначения
-    const { data: assignments, error: assignmentsError } = await supabase
+    const assignments = await readCalendarData(() => supabase
       .from("user_tasks")
       .select("*")
       .eq("user_id", userId)
-      .order("position", { ascending: true }).abortSignal(signal);
-
-    if (assignmentsError) {
-      throw assignmentsError;
-    }
+      .order("position", { ascending: true }).abortSignal(signal).retry(false), signal);
 
     const userTasks = ((assignments ?? []) as StoredAssignment[]).map(readAssignment)
       .sort((left, right) => left.position - right.position);
@@ -55,22 +86,18 @@ export const calendarService = {
     const taskIds = userTasks.map((item) => item.task_id);
 
     // Task visibility still comes from RLS. These reads are independent.
-    const [taskResult, responseResult] = await Promise.all([
-      supabase.from("tasks").select("*").in("id", taskIds).abortSignal(signal),
-      supabase.from("task_responses").select("*").eq("user_id", userId).abortSignal(signal),
+    const [tasks, responses] = await Promise.all([
+      readCalendarData(() => supabase.from("tasks").select("*").in("id", taskIds).abortSignal(signal).retry(false), signal),
+      readCalendarData(() => supabase.from("task_responses").select("*").eq("user_id", userId).abortSignal(signal).retry(false), signal),
     ]);
-    if (taskResult.error) throw taskResult.error;
-    if (responseResult.error) throw responseResult.error;
-    const tasks = taskResult.data ?? [];
-    const responses = responseResult.data ?? [];
 
     // 4. Объединяем данные
     const tasksById = new Map<number, Task>(
-      (tasks as Task[]).map((task) => [task.id, task]),
+      ((tasks ?? []) as Task[]).map((task) => [task.id, task]),
     );
 
     const responsesByTaskId = new Map<number, TaskResponse>(
-      (responses as TaskResponse[]).map((response) => [
+      ((responses ?? []) as TaskResponse[]).map((response) => [
         response.task_id,
         response,
       ]),

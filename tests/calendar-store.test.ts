@@ -248,3 +248,41 @@ describe('guiding-star wish persistence', () => {
     expect(calendarService.saveTaskProgress).not.toHaveBeenCalled();
   });
 });
+
+it('coalesces repeated loads, aborts on identity changes and ignores late responses', async () => {
+  const store = useCalendarStore();
+  const first = deferred<CalendarTask[]>();
+  const second = deferred<CalendarTask[]>();
+  const load = vi.mocked(calendarService.getUserCalendar);
+  load.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+  const firstLoad = store.loadCalendar('first');
+  const repeatedLoad = store.loadCalendar('first', true);
+  await Promise.resolve();
+  expect(load).toHaveBeenCalledTimes(1);
+  const firstSignal = load.mock.calls[0]?.[1]?.signal;
+
+  store.saveError = 'Previous account error';
+  const secondLoad = store.loadCalendar('second');
+  await Promise.resolve();
+  expect(firstSignal?.aborted).toBe(true);
+  expect(store.saveError).toBeNull();
+  const secondSignal = load.mock.calls[1]?.[1]?.signal;
+  first.resolve([savedAssignment(1)]);
+  await Promise.all([firstLoad, repeatedLoad]);
+  expect(store.loading).toBe(true);
+  expect(store.tasks).toEqual([]);
+
+  store.reset();
+  expect(secondSignal?.aborted).toBe(true);
+  second.resolve([savedAssignment(2)]);
+  await secondLoad;
+  expect(store.tasks).toEqual([]);
+  expect(store.error).toBeNull();
+  expect(store.currentUserId).toBeNull();
+  expect(store.loading).toBe(false);
+
+  await store.loadCalendar('second');
+  expect(load).toHaveBeenCalledTimes(3);
+  expect(store.tasks).toEqual([savedAssignment(7)]);
+});

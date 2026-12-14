@@ -26,6 +26,7 @@ describe('calendar service', () => {
         in: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         abortSignal: vi.fn().mockReturnThis(),
+        retry: vi.fn().mockReturnThis(),
         then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
       };
       return query as never;
@@ -34,6 +35,58 @@ describe('calendar service', () => {
     expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith('prepare_advent_calendar');
     expect(filters).toContainEqual(['user_tasks', 'user_id', 'user-1']);
     expect(filters).toContainEqual(['task_responses', 'user_id', 'user-1']);
+  });
+
+  it.each([
+    { statuses: [0, 503, 200], expected: 3 },
+    { statuses: [504, 504, 504], expected: 3 },
+    { statuses: [403], expected: 1 },
+  ])('limits retry attempts for read statuses $statuses', async ({ statuses, expected }) => {
+    vi.useFakeTimers();
+    const from = vi.mocked(supabase.from);
+    for (const status of statuses) {
+      from.mockReturnValueOnce({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        abortSignal: vi.fn().mockReturnThis(),
+        retry: vi.fn().mockResolvedValue({
+          data: status === 200 ? [] : null,
+          error: status === 200 ? null : { message: 'TypeError: Failed to fetch' },
+          status,
+        }),
+      } as never);
+    }
+
+    const read = calendarService.getUserCalendar('user-1', { initialize: false });
+    const check = statuses.includes(200)
+      ? expect(read).resolves.toEqual([])
+      : expect(read).rejects.toMatchObject({ message: 'TypeError: Failed to fetch' });
+    await vi.runAllTimersAsync();
+    await check;
+    expect(from).toHaveBeenCalledTimes(expected);
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it('cancels the retry backoff when the calendar request is aborted', async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const from = vi.mocked(supabase.from);
+    from.mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn().mockReturnThis(),
+      retry: vi.fn().mockResolvedValue({ data: null, error: { message: 'Unavailable' }, status: 503 }),
+    } as never);
+
+    const read = calendarService.getUserCalendar('user-1', { initialize: false, signal: controller.signal });
+    const check = expect(read).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await check;
+    await vi.runAllTimersAsync();
+    expect(from).toHaveBeenCalledTimes(1);
   });
 
   it('uses the display position when refreshing a saved assignment', async () => {
