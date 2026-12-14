@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { mockBackend, userId } from './fixture';
 import { CIPHER_LETTERS } from '../src/utils/cipher';
 import { crosswordSolution } from '../src/utils/crossword';
@@ -109,16 +109,77 @@ test('wish hides snow on confirmation and keeps it off on the saved screen', asy
   await expect(page.locator('main')).toHaveAttribute('data-stage', 'accepted');
   await expect(page.locator('.wish-snow')).toHaveCount(0);
 });
-test('raskobki reveals the nested clue and saves the new solution', async ({ page }) => {
-  const backend = await mockBackend(page); await page.goto('/task/14');
-  await page.getByLabel('Ваш ответ', { exact: true }).fill('технолог');
+async function submitRaskobkiGuess(page: Page, guess: string) {
+  await page.getByLabel('Ваш ответ', { exact: true }).fill(guess);
   await page.getByRole('button', { name: 'Вставить слово', exact: true }).click();
+}
+
+test('raskobki accepts the inner answer followed by the outer answer', async ({ page }) => {
+  await mockBackend(page);
+  await page.goto('/task/14');
+  const progress = page.getByRole('region', { name: 'Словесная цепочка' }).getByRole('status');
+  await submitRaskobkiGuess(page, 'технологи');
   await expect(page.getByText('Пока не подходит.', { exact: false })).toBeVisible();
-  for (const guess of ['ГЕРО', 'процесс', 'технолог', 'лидер', 'актив']) {
-    await page.getByLabel('Ваш ответ', { exact: true }).fill(guess); await page.getByRole('button', { name: 'Вставить слово', exact: true }).click();
+  await expect(progress).toHaveText('0 из 5');
+
+  await submitRaskobkiGuess(page, 'процесс');
+  await expect(progress).toHaveText('1 из 5');
+  await expect(page.locator('.raskobki-letter')).toContainText('[Специалист, управляющий процессами на производстве]');
+  await submitRaskobkiGuess(page, 'технолог');
+  await expect(progress).toHaveText('2 из 5');
+  await expect(page.locator('.raskobki-letter')).toContainText('биотехнологическая компания');
+});
+
+test('raskobki credits both brackets for the outer answer and restores them on reload', async ({ page }) => {
+  const backend = await mockBackend(page);
+  await page.goto('/task/14');
+  const progress = page.getByRole('region', { name: 'Словесная цепочка' }).getByRole('status');
+  await submitRaskobkiGuess(page, '  «ТЕХНОЛОГ!»  ');
+  await expect(progress).toHaveText('2 из 5');
+  expect(backend.responses[14]).toBeUndefined();
+
+  await page.reload();
+  await expect(progress).toHaveText('2 из 5');
+  for (const guess of ['процесс', 'технолог']) {
+    await submitRaskobkiGuess(page, guess);
+    await expect(page.getByText('Этот ответ уже вставлен.', { exact: false })).toBeVisible();
+    await expect(progress).toHaveText('2 из 5');
   }
-  await expect.poll(() => backend.completed.has(14)).toBe(true); expect(backend.responses[14]).toEqual({ solved: true });
+
+  for (const [index, guess] of ['актив', 'лидер', 'ГЕРО'].entries()) {
+    await submitRaskobkiGuess(page, guess);
+    await expect(progress).toHaveText(`${index + 3} из 5`);
+  }
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(backend.completed.has(14)).toBe(true);
+  expect(backend.responses[14]).toEqual({ solved: true });
   await expect(page.locator('.raskobki-letter')).toContainText('ГЕРОФАРМ — биотехнологическая компания');
+  await page.reload();
+  await expect(progress).toHaveText('5 из 5');
+  await expect(page.getByLabel('Ваш ответ', { exact: true })).toHaveCount(0);
+});
+
+test('raskobki restores a previously saved partial attempt', async ({ page }) => {
+  await mockBackend(page);
+  await page.addInitScript(userId => {
+    localStorage.setItem(`advent:raskobki:v2:${userId}:assignment-14:process`, '1');
+    localStorage.setItem(`advent:raskobki:v2:${userId}:assignment-14:leader`, '1');
+  }, userId);
+  await page.goto('/task/14');
+  const progress = page.getByRole('region', { name: 'Словесная цепочка' }).getByRole('status');
+  await expect(progress).toHaveText('2 из 5');
+  await submitRaskobkiGuess(page, 'технолог');
+  await expect(progress).toHaveText('3 из 5');
+});
+
+test('raskobki reopens a previously completed assignment without local answers', async ({ page }) => {
+  const backend = await mockBackend(page);
+  backend.completed.add(14);
+  backend.responses[14] = { solved: true };
+  await page.goto('/task/14');
+  await expect(page.getByRole('region', { name: 'Словесная цепочка' }).getByRole('status')).toHaveText('5 из 5');
+  await expect(page.getByLabel('Ваш ответ', { exact: true })).toHaveCount(0);
+  expect(backend.calls.filter(path => path.endsWith('/save_task_progress'))).toHaveLength(0);
 });
 test('nonogram paints the solution with native keyboard controls and saves', async ({ page }) => {
   const backend = await mockBackend(page); await page.goto('/task/21');
