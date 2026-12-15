@@ -44,6 +44,8 @@ describe('19 December game', () => {
     const view = screen();
     expect(view.get('h1').text()).toBe('Где же Поджик?');
     expect(view.text()).toContain('символизирующий поджелудочную железу');
+    expect(view.text()).toContain('арт-объект, с которого началась его история, можно в детской поликлинике Серпухова');
+    expect(view.text()).toContain('15 маленьких мягких Поджиков.');
     expect(view.text()).toContain('голубые глаза');
     expect(view.text()).toContain('Осталось попыток: 5');
     expect(view.findAll('.podzhik-rules li')).toHaveLength(4);

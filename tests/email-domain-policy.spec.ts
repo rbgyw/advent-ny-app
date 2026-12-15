@@ -90,7 +90,7 @@ test('leaves the calendar if the active Auth session changes to a prohibited acc
 test('future letter uses only the confirmed account address and atomic RPC', async ({ page }) => {
   const backend = await mockBackend(page);
   const accountEmail = exceptionEmail;
-  const due = '2026-11-27T12:15:00Z';
+  const due = '2027-11-27T12:00:00Z';
   const metadata = { letter_id: 'letter-1', deliver_on: due, scheduled: true };
   const submissions: Record<string, unknown>[] = [];
   await page.route('**/auth/v1/user', route => route.fulfill({ json: {
@@ -114,7 +114,7 @@ test('future letter uses only the confirmed account address and atomic RPC', asy
   expect(backend.calls.some(path => path.endsWith('/save_task_progress'))).toBe(false);
   await page.reload();
   await expect(page.getByText('Письмо сохранено.', { exact: true })).toBeVisible();
-  await expect(page.locator('.future-form')).toContainText('15:15 (МСК)');
+  await expect(page.locator('.future-form')).not.toContainText(/Запланированная отправка|27 ноября|МСК/);
 });
 
 test('gratitude validates an external recipient with a mocked Edge Function', async ({ page }) => {

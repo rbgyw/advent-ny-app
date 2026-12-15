@@ -24,7 +24,7 @@ describe('individual guiding-star search', () => {
     expect(guidingStarPhase(selected)).toBe('searching');
   });
 
-  it.each([1, 3, 15])('finds the target star when selected on attempt %s', attempt => {
+  it.each([1, 3, 15, 16, ids.length])('finds the target star when selected on attempt %s', attempt => {
     let progress = { targetStarId: target, checkedStars: [] as string[] };
     for (const id of misses.slice(0, attempt - 1)) {
       progress = chooseGuidingStar(progress, id, ids);
@@ -33,15 +33,6 @@ describe('individual guiding-star search', () => {
     progress = chooseGuidingStar(progress, target, ids);
     expect(guidingStarPhase(progress)).toBe('found');
     expect(chooseGuidingStar(progress, misses[12]!, ids)).toBe(progress);
-  });
-
-  it('allows the same user to succeed or fail depending on the stars they choose', () => {
-    const initial = createGuidingStarProgress('same-user:20', ids);
-    expect(guidingStarPhase(chooseGuidingStar(initial, initial.targetStarId, ids))).toBe('found');
-    let progress = initial;
-    for (const id of ids.filter(id => id !== initial.targetStarId).slice(0, 15)) progress = chooseGuidingStar(progress, id, ids);
-    expect(guidingStarPhase(progress)).toBe('exhausted');
-    expect(chooseGuidingStar(progress, initial.targetStarId, ids)).toBe(progress);
   });
 
   it('stores only attempts and selections and restores the same target from identity', () => {
@@ -62,7 +53,7 @@ describe('individual guiding-star search', () => {
     '{"attempts":1,"checkedStars":["unknown"]}',
     '{"attempts":2,"checkedStars":["star-01","star-01"]}',
     '{"attempts":1,"checkedStars":[]}',
-    JSON.stringify({ attempts: 16, checkedStars: ids.slice(0, 16) }),
+    JSON.stringify({ attempts: ids.length + 1, checkedStars: [...ids, ids[0]] }),
   ])('recovers from invalid local data: %s', raw => {
     expect(restoreGuidingStarProgress(raw, 'user', ids)).toEqual(createGuidingStarProgress('user', ids));
   });
