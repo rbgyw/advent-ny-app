@@ -46,7 +46,8 @@ try {
     ${await sqlFile('tests/sql/production-save-task-progress.sql')}
     ${await sqlFile('supabase/migrations/014_future_letters.sql')}
     ${await sqlFile('supabase/migrations/015_future_letter_delivery.sql')}
-    ${await sqlFile('supabase/migrations/016_block_legacy_future_letter_save.sql')}`;
+    ${await sqlFile('supabase/migrations/016_block_legacy_future_letter_save.sql')}
+    ${await sqlFile('supabase/migrations/021_future_letter_year.sql')}`;
   await query(setup).done;
   // Hold the assignment lock in session 1. A simultaneous retry must return
   // already_submitted=true after commit, preserving the first private body.
@@ -61,6 +62,8 @@ try {
   assert.equal(JSON.parse(retry).already_submitted, true);
   assert.equal(JSON.parse(retry).letter_id, submitted.letter_id);
   assert.equal(await query('select body from public.future_letters').done, 'first private body');
+  assert.equal(await query('select due_at = public.future_letter_due_at(created_at) and next_attempt_at = due_at from public.future_letters').done, 't');
+  assert.equal(await query('set role service_role; select count(*) from public.claim_future_letters(10)').done, '0');
   await query(`set request.jwt.claim.sub='${other}'; select public.submit_future_letter('other letter');
     update public.future_letters set due_at=now()-interval '1 minute', next_attempt_at=now()-interval '1 minute';`).done;
   // Session 1 retains row locks. Session 2 must skip those rows without waiting,

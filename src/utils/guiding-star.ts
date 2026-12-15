@@ -1,4 +1,3 @@
-export const guidingStarAttempts = 15;
 export type GuidingStarResult = 'wished' | 'exhausted';
 
 export interface GuidingStarProgress {
@@ -14,9 +13,8 @@ export function createGuidingStarProgress(identity: string, starIds: readonly st
   return { targetStarId: starIds[(hash >>> 0) % starIds.length]!, checkedStars: [] };
 }
 
-export function guidingStarPhase(progress: GuidingStarProgress): 'searching' | 'found' | 'exhausted' {
-  if (progress.checkedStars.includes(progress.targetStarId)) return 'found';
-  return progress.checkedStars.length >= guidingStarAttempts ? 'exhausted' : 'searching';
+export function guidingStarPhase(progress: GuidingStarProgress): 'searching' | 'found' {
+  return progress.checkedStars.includes(progress.targetStarId) ? 'found' : 'searching';
 }
 
 export function serializeGuidingStarProgress(progress: GuidingStarProgress): string {
@@ -30,7 +28,7 @@ export function restoreGuidingStarProgress(raw: string | null, identity: string,
     if (!data || typeof data !== 'object') return progress;
     const { attempts, checkedStars } = data as Record<string, unknown>;
     // Old records have no attempts field. Migrate only the selections, never the local result.
-    if (!Array.isArray(checkedStars) || checkedStars.length > guidingStarAttempts ||
+    if (!Array.isArray(checkedStars) || checkedStars.length > starIds.length ||
       checkedStars.some(id => typeof id !== 'string' || !starIds.includes(id)) ||
       new Set(checkedStars).size !== checkedStars.length ||
       (attempts !== undefined && attempts !== checkedStars.length)) return progress;

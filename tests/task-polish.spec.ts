@@ -131,3 +131,24 @@ test('wish confirmation preserves the form on failure and removes the extra resu
   await page.reload();
   await expect(page.getByText('Пусть задуманное сбудется!', { exact: true })).toHaveCount(0);
 });
+
+test('holiday recipes show all fillings and nutrition for each fruit combination', async ({ page }) => {
+  await mockBackend(page);
+  await page.goto('/task/18');
+  const next = page.getByRole('button', { name: 'Следующий рецепт' });
+  const open = page.getByRole('button', { name: /Открыть рецепт/ });
+  const variants = page.locator('#holiday-recipe details');
+  for (let i = 0; i < 4; i++) await next.click();
+  await open.click();
+  await expect(variants.locator('summary')).toHaveText(['С грибами', 'С красной рыбой', 'С сыром и зеленью']);
+  await expect(variants.locator('ol li')).toHaveCount(3);
+  await next.click();
+  await open.click();
+  await expect(variants.locator('summary')).toHaveText(['«Новогодняя классика»', '«Зимняя нежность»', '«Яркий цитрус»']);
+  await expect(variants.locator('p')).toHaveText([
+    'КБЖУ на 1 канапе: 24 / 0,4 / 0,1 / 5,5',
+    'КБЖУ на 1 канапе: 30 / 0,3 / 0,1 / 7',
+    'КБЖУ на 1 канапе: 20 / 0,3 / 0,1 / 4,5',
+  ]);
+  await expect(variants.locator('ol li')).toHaveCount(14);
+});

@@ -52,3 +52,27 @@ it('surfaces an old completion without a queued letter instead of claiming succe
   await db.exec('reset role');
   expect((await db.query('select id from public.future_letters')).rows).toHaveLength(0);
 });
+
+it('moves only unattempted test letters to the anniversary and updates their metadata', async () => {
+  const first = await submit();
+  await db.exec('reset role');
+  await db.exec(`
+    insert into auth.users values ('10000000-0000-4000-8000-000000000002', 'sent@example.org', now());
+    insert into public.future_letters (user_id, task_id, recipient_email, body, status, attempts, sent_at)
+    values ('10000000-0000-4000-8000-000000000002', 16, 'sent@example.org', 'Sent', 'sent', 1, now());`);
+  await db.exec(await sql('supabase/migrations/021_future_letter_year.sql'));
+  const sent = await db.query("select status, due_at = created_at + interval '15 minutes' as unchanged from public.future_letters where attempts = 1");
+  expect(sent.rows).toEqual([{ status: 'sent', unchanged: true }]);
+  expect((await db.query(await sql('docs/sql/future-letter-export.sql'))).rows).toMatchObject([
+    { letter_id: first.letter_id, body: 'Письмо для будущего себя' },
+    { body: 'Sent', status: 'sent' },
+  ]);
+  const check = await db.query(`
+    select l.due_at = public.future_letter_due_at(l.created_at) as annual,
+           l.next_attempt_at = l.due_at as scheduled,
+           (r.response->>'deliver_on')::timestamptz = l.due_at as consistent
+    from public.future_letters l join public.task_responses r using (user_id, task_id)`);
+  expect(check.rows).toEqual([{ annual: true, scheduled: true, consistent: true }]);
+  await db.exec('set role authenticated');
+  expect(await submit()).toMatchObject({ letter_id: first.letter_id, already_submitted: true });
+});

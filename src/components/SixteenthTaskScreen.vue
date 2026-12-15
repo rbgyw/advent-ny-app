@@ -31,12 +31,6 @@ function send() {
   }
   emit('submit', letter.value.trim());
 }
-const scheduledDelivery = computed(() => {
-  const due = props.assignment?.response?.response.deliver_on;
-  return typeof due === 'string' && Number.isFinite(Date.parse(due))
-    ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(due)) + ' (МСК)'
-    : '';
-});
 </script>
 
 <template>
@@ -44,13 +38,11 @@ const scheduledDelivery = computed(() => {
     <img class="future-envelope" :src="envelope" alt="" />
     <div class="december-copy">
       <p>Со временем многое может измениться: одни планы осуществятся, другие уступят место новым. Тем интереснее будет вспомнить, о чем вы думаете и мечтаете сейчас.</p>
-      <p>Напишите себе письмо — оно придет на подтверждённую почту вашего аккаунта.</p>
+      <p>Напишите себе письмо — через год оно придет на подтверждённую почту вашего аккаунта.</p>
       <p>Расскажите, чем живете сейчас, за что себя благодарите и к чему хотите прийти. Может быть, это будет что-то амбициозное — то, на что вы давно не решались, или напоминание о любимом деле, для которого хочется сохранить побольше времени?</p>
-      <p>В тестовом режиме отправка запланирована через 15 минут после сохранения.</p>
     </div>
     <div v-if="completed" class="december-stack future-form">
       <p role="status">Письмо сохранено.</p>
-      <p v-if="scheduledDelivery">Запланированная отправка: {{ scheduledDelivery }}.</p>
     </div>
     <form v-else class="december-stack future-form" novalidate @submit.prevent="send">
       <label class="december-field">
@@ -78,7 +70,6 @@ const scheduledDelivery = computed(() => {
         <button class="december-dialog-close" type="button" aria-label="Закрыть" @click="success = false">×</button>
         <h2 id="future-success-title">Письмо отправилось в будущее!</h2>
         <p>Письмо сохранено для отправки на подтверждённую почту аккаунта.</p>
-        <p v-if="scheduledDelivery">Запланированная отправка: {{ scheduledDelivery }}.</p>
         <CalendarReturnButton class="december-button" @click="emit('back')" completed />
       </div>
     </PopupDialog>

@@ -160,7 +160,10 @@ test('sends once on competing submissions, restores the countdown and resends on
   await firstDigit(page).evaluate((input, value) => {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text', value);
-    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    const paste = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+    // Firefox discards clipboardData passed to a synthetic ClipboardEvent.
+    if (!paste.clipboardData?.getData('text')) Object.defineProperty(paste, 'clipboardData', { value: clipboardData });
+    input.dispatchEvent(paste);
   }, code);
   await expect(firstDigit(page)).toHaveValue(code[0]!);
   await confirm(page).click();

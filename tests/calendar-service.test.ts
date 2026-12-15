@@ -134,7 +134,7 @@ describe('calendar service', () => {
 });
 
 describe('future letter RPC contract', () => {
-  const common = { letter_id: 'letter-1', task_id: 16, status: 'completed', due_at: '2026-11-27T12:15:00Z' };
+  const common = { letter_id: 'letter-1', task_id: 16, status: 'completed', due_at: '2027-11-27T12:00:00Z' };
   it.each([
     { ...common, already_submitted: true },
     { ...common, already_submitted: false, completed_at: '2026-11-27T12:00:00Z', response: { letter_id: 'letter-1', deliver_on: common.due_at, scheduled: true } },

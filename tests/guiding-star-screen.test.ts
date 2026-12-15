@@ -3,7 +3,7 @@ import { nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TwentiethTaskScreen from '../src/components/TwentiethTaskScreen.vue';
 import { guidingStars, guidingStarExhaustedText, guidingStarHints } from '../src/content/guiding-star';
-import { createGuidingStarProgress, guidingStarAttempts } from '../src/utils/guiding-star';
+import { createGuidingStarProgress } from '../src/utils/guiding-star';
 import { assignment } from './fixtures';
 import type { CalendarTask } from '../src/types/models';
 
@@ -164,21 +164,18 @@ describe('20 December guiding-star screen', () => {
     expect(view.find('.december-date').exists()).toBe(false);
   });
 
-  it('shows exhaustion on a separate screen and sends that outcome to Supabase', async () => {
+  it('keeps searching after 15 misses and allows the very last star to win', async () => {
     localProgress(guidingStars.length);
     const view = screen();
     await loadImages(view);
-    for (let index = 0; index < 15; index++) await choose(view, index);
-    expect(view.emitted('save')).toEqual([[{ response: { search_exhausted: true }, complete: true }]]);
-    expect(view.text()).toContain(guidingStarExhaustedText);
+    for (let index = 0; index < guidingStars.length - 1; index++) await choose(view, index);
+    expect(view.emitted('save')).toBeUndefined();
+    expect(view.findAll('.is-checked')).toHaveLength(guidingStars.length - 1);
+    await choose(view, guidingStars.length - 1);
     await vi.advanceTimersByTimeAsync(1400);
-    expect(view.get('.guiding-result').text()).toContain(guidingStarExhaustedText);
-    expect(view.find('.guiding-sky').exists()).toBe(false);
-    expect(JSON.parse(localStorage.getItem(key())!).attempts).toBe(15);
-    await view.setProps({ assignment: completedTask(true) });
-    expect(localStorage.getItem(key())).toBeNull();
-    expect(view.get('.guiding-result').text()).toContain(guidingStarExhaustedText);
-    expect(view.find('.guiding-sky').exists()).toBe(false);
+    expect(view.get('.guiding-result').text()).toContain('Ваша звезда найдена!');
+    await wish(view);
+    expect(view.emitted('save')).toEqual([[{ response: { wish_made: true }, complete: true }]]);
   });
 
   it.each([false, true])('opens the Supabase result screen on a return visit (exhausted: %s)', async exhausted => {
@@ -217,21 +214,21 @@ describe('20 December guiding-star screen', () => {
     expect(JSON.parse(localStorage.getItem(key())!)).toEqual({ attempts: 1, checkedStars: [guidingStars[0]!.id] });
   });
 
-  it('resumes an exhausted search and saves only when the assignment is ready', async () => {
-    localProgress(guidingStars.length, guidingStarAttempts);
+  it.each([15, 23])('restores a search with %s misses without completing the task', async count => {
+    localProgress(guidingStars.length, count);
     const view = screen({ loading: true });
-    expect(view.emitted('save')).toBeUndefined();
     await view.setProps({ loading: false });
-    expect(view.emitted('save')).toEqual([[{ response: { search_exhausted: true }, complete: true }]]);
+    expect(view.findAll('.is-checked')).toHaveLength(count);
+    expect(view.emitted('save')).toBeUndefined();
   });
 
-  it.each([false, true])('retains search data on save failure and lets the result screen retry (exhausted: %s)', async exhausted => {
-    localProgress(exhausted ? guidingStars.length : 1, exhausted ? guidingStarAttempts - 1 : 0);
+  it('retains search data on save failure and lets the result screen retry', async () => {
+    localProgress(1);
     const view = screen();
     await loadImages(view);
-    await choose(view, exhausted ? guidingStarAttempts - 1 : 0);
+    await choose(view, 0);
     await vi.advanceTimersByTimeAsync(1400);
-    if (!exhausted) await wish(view);
+    await wish(view);
     await view.setProps({ saving: true });
     await view.setProps({ saving: false, saveError: 'Нет соединения с Supabase' });
     expect(localStorage.getItem(key())).not.toBeNull();

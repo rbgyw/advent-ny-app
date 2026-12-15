@@ -228,7 +228,8 @@ describe('guiding-star wish persistence', () => {
     store.tasks = [task];
     return store;
   }
-  it.each([{ wish_made: true }, { search_exhausted: true }])('saves only the final outcome: %j', async response => {
+  it('saves only a confirmed wish', async () => {
+    const response = { wish_made: true };
     const store = wishStore();
     vi.mocked(calendarService.getUserCalendar).mockResolvedValue([{ ...store.tasks[0]!, status: 'completed' }]);
     expect(await store.saveProgress(20, response, true)).toBe(true);
@@ -238,6 +239,7 @@ describe('guiding-star wish persistence', () => {
     { response: { wish_made: true }, complete: false },
     { response: { wish_made: false }, complete: true },
     { response: { search_exhausted: false }, complete: true },
+    { response: { search_exhausted: true }, complete: true },
     { response: { search_exhausted: true }, complete: false },
     { response: { wish_made: true, search_exhausted: true }, complete: true },
     { response: { wish_made: true, requiredClicks: 4 }, complete: true },

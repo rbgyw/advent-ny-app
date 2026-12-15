@@ -69,6 +69,7 @@ function toggleRecipe() {
               <h4>{{ recipe.steps.length ? 'Начинки' : 'Варианты' }}</h4>
               <details v-for="variation in recipe.variations" :key="variation.title" open>
                 <summary>{{ variation.title }}</summary>
+                <p v-if="variation.nutrition">{{ variation.nutrition }}</p>
                 <h5>Ингредиенты</h5>
                 <ul><li v-for="ingredient in variation.ingredients" :key="ingredient">{{ ingredient }}</li></ul>
                 <h5>Приготовление</h5>

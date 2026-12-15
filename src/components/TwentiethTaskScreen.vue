@@ -30,7 +30,7 @@ const serverResult = computed<GuidingStarResult | null>(() => props.assignment?.
   ? props.assignment.response?.response.search_exhausted === true ? 'exhausted' : 'wished'
   : null);
 // A submitted result stays in memory while saving; only Supabase confirms completion.
-const pendingResult = ref<GuidingStarResult | null>(null);
+const pendingResult = ref<'wished' | null>(null);
 const phase = computed(() => serverResult.value ?? pendingResult.value ?? guidingStarPhase(progress.value));
 const checked = computed(() => new Set(progress.value.checkedStars));
 const winningStar = computed(() => checked.value.has(progress.value.targetStarId) ? progress.value.targetStarId : undefined);
@@ -59,7 +59,7 @@ function saveCompletion() {
   if (!ready.value || serverResult.value || !pendingResult.value || props.saving || awaitingSave.value) return;
   awaitingSave.value = true;
   emit('edit');
-  emit('save', { response: pendingResult.value === 'wished' ? { wish_made: true } : { search_exhausted: true }, complete: true });
+  emit('save', { response: { wish_made: true }, complete: true });
 }
 
 watch(storageKey, key => {
@@ -86,12 +86,6 @@ watch([serverResult, ready, storageKey], ([result, isReady]) => {
 watch([() => props.saving, () => props.saveError], ([saving, error]) => {
   if (!saving || error) awaitingSave.value = false;
 });
-watch([phase, ready, storageKey], ([current, isReady]) => {
-  if (isReady && current === 'exhausted' && !serverResult.value) {
-    pendingResult.value = 'exhausted';
-    saveCompletion();
-  }
-}, { immediate: true });
 watch(celebrating, (active, _, onCleanup) => {
   if (!active) return;
   const timer = window.setTimeout(() => { celebrating.value = false; }, discoveryDurationMs);

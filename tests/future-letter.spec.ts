@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test';
 import { mockBackend, userId } from './fixture';
 
 for (const lostResponse of [false, true]) {
-  test(`future letter uses the atomic RPC and restores its schedule (lost response: ${lostResponse})`, async ({ page }) => {
+  test(`future letter uses the atomic RPC and hides the delivery date (lost response: ${lostResponse})`, async ({ page }) => {
     const backend = await mockBackend(page);
-    const due = '2026-11-27T12:15:00Z';
+    const due = '2027-11-27T12:00:00Z';
     const metadata = { letter_id: 'letter-1', deliver_on: due, scheduled: true };
     await page.route('**/auth/v1/user', route => route.fulfill({ json: {
       id: userId, email: 'audit@geropharm.com', email_confirmed_at: '2026-01-01T00:00:00Z',
@@ -33,12 +33,11 @@ for (const lostResponse of [false, true]) {
       await page.getByRole('button', { name: 'Отправить в будущее' }).click();
     }
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByRole('dialog')).toContainText('27 ноября 2026');
-    await expect(page.getByRole('dialog')).toContainText('15:15 (МСК)');
+    await expect(page.getByRole('dialog')).not.toContainText(/Запланированная отправка|27 ноября|МСК/);
     await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
     await page.reload();
     await expect(page.getByText('Письмо сохранено.', { exact: true })).toBeVisible();
-    await expect(page.locator('.future-form').getByText(/Запланированная отправка:/)).toContainText('15:15 (МСК)');
+    await expect(page.locator('.future-form')).not.toContainText(/Запланированная отправка|27 ноября|МСК/);
     expect(submissions).toBe(lostResponse ? 2 : 1);
     expect(backend.calls.some(path => path.endsWith('/save_task_progress'))).toBe(false);
   });

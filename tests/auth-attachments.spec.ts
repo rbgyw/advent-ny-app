@@ -28,6 +28,7 @@ test('invalid attachments are rejected before reserving storage or sending a fil
 });
 
 test('photo actions attach, replace and remove a photo with a temporary confirmation', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
   await mockBackend(page);
   type Photo = { id: string; task_id: number; file_name: string; mime_type: string; file_size: number; storage_path: string };
   let photo: Photo | undefined;
@@ -106,6 +107,7 @@ test('submitting the repeat photo earns the calendar check from the server', asy
 });
 
 test('a memory can be submitted while optional photos load or the upload is denied', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
   const backend = await mockBackend(page);
   let releaseInitial!: () => void;
   let releaseRefresh!: () => void;

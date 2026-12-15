@@ -223,7 +223,7 @@ export const useCalendarStore = defineStore("calendar", {
 
       if (assignment.task.slug === "task-20" &&
         (!complete || Object.keys(response).length !== 1 ||
-          (response.wish_made !== true && response.search_exhausted !== true))) {
+          response.wish_made !== true)) {
         this.saveError = "Некорректный результат поиска звезды.";
         return false;
       }

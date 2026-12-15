@@ -33,9 +33,9 @@ test('Apache returns real 404 for missing static files and caches only fingerpri
 test('authorized task 4 survives an actual Apache history-route refresh', async ({ page }) => {
   await mockBackend(page);
   await page.goto('/task/4');
-  await expect(page.locator('.crossword-page')).toBeVisible();
+  await expect(page.locator('.memory-page')).toBeVisible();
   await page.reload();
-  await expect(page.locator('.crossword-page')).toBeVisible();
+  await expect(page.locator('.memory-page')).toBeVisible();
   await expect(page.locator('.screen-loader')).toHaveCount(0);
 });
 

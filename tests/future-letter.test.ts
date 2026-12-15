@@ -11,7 +11,7 @@ vi.mock('../src/services/calendar.service', () => ({ calendarService: {
   submitFutureLetter: vi.fn(), getTaskProgress: vi.fn(), saveTaskProgress: vi.fn(),
 } }));
 vi.mock('../src/services/tarot.service', () => ({ tarotService: { claimCard: vi.fn() } }));
-const due = '2026-11-27T12:15:00Z';
+const due = '2027-11-27T12:00:00Z';
 const current = () => assignment({ task_id: 16, position: 16, task: { ...assignment().task!, id: 16, slug: 'task-16' } });
 const result: FutureLetterResult = { letter_id: 'letter-1', task_id: 16, status: 'completed', due_at: due,
   already_submitted: false, completed_at: '2026-11-27T12:00:00Z', response: { letter_id: 'letter-1', deliver_on: due, scheduled: true } };
@@ -86,14 +86,15 @@ describe('future letter form', () => {
     expect(view.get('textarea').element.value).toBe('  Привет из прошлого  ');
     expect(view.text()).toContain('Не удалось сохранить');
   });
-  it('restores the actual server schedule from production deliver_on metadata', async () => {
+  it('keeps the schedule hidden even when deliver_on is available', async () => {
     const view = screen();
     await view.setProps({ assignment: { ...current(), status: 'completed', response: {
       id: 'response', task_id: 16, user_id: 'user-1', response: result.response,
       completed_at: result.completed_at, created_at: result.completed_at, updated_at: result.completed_at,
     } } });
-    expect(view.text()).toContain('27 ноября 2026'); expect(view.text()).toContain('15:15');
-    expect(view.text()).toContain('(МСК)'); expect(view.find('textarea').exists()).toBe(false);
+    expect(view.text()).toContain('через год');
+    expect(view.text()).not.toMatch(/15 минут|Запланированная отправка|27 ноября|МСК/);
+    expect(view.find('textarea').exists()).toBe(false);
   });
   it('blocks submission without a confirmed address or body', async () => {
     const view = screen(); await view.get('form').trigger('submit'); expect(view.emitted('submit')).toBeUndefined();

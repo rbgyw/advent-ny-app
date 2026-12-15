@@ -45,19 +45,24 @@ beforeAll(async () => {
   await db.exec(await read('tests/sql/production-save-task-progress.sql'));
   await apply('014_future_letters'); await apply('015_future_letter_delivery');
   await apply('016_block_legacy_future_letter_save');
+  await apply('021_future_letter_year');
 }, 30_000);
 afterAll(async () => { await db?.close(); });
 beforeEach(async () => {
-  await db.exec(`reset role; truncate public.future_letters, public.task_responses;
+  await db.exec(`reset role; truncate public.future_letters, public.task_responses, future_letter_archive.responses;
     update public.user_tasks set status='not_started', completed_at=null, available_date=current_date-1;
     update auth.users set email_confirmed_at=now();`);
   await login();
 });
 
 describe('production RPC and delivery SQL compatibility', () => {
-  it('atomically saves the private letter, confirmed recipient, safe metadata, and exactly 15 minutes', async () => {
+  it('atomically saves the private letter, confirmed recipient, safe metadata, and a one-year delay', async () => {
     const result = await submit(); expect(result).toMatchObject({ already_submitted: false, status: 'completed', task_id: 16 });
-    expect(Date.parse(result.due_at) - Date.parse(result.completed_at)).toBe(900_000);
+    const anniversary = await db.query(
+      "select ($1::timestamptz at time zone 'Europe/Moscow') = ($2::timestamptz at time zone 'Europe/Moscow') + interval '1 year' as correct",
+      [result.due_at, result.completed_at],
+    );
+    expect(anniversary.rows[0]).toEqual({ correct: true });
     expect(result.response).toEqual({ letter_id: result.letter_id, deliver_on: result.due_at, scheduled: true });
     const stored = await row(); expect(stored.recipient_email).toBe('confirmed@example.org'); expect(stored.body).toBe('Письмо себе');
     expect(new Date(stored.due_at).getTime()).toBe(Date.parse(result.due_at));
@@ -65,6 +70,53 @@ describe('production RPC and delivery SQL compatibility', () => {
     const response = (await db.query('select response from public.task_responses')).rows[0]!;
     expect(JSON.stringify(response)).not.toContain('Письмо себе'); expect(JSON.stringify(response)).not.toContain('@');
     expect((await db.query("select status from public.user_tasks where user_id=$1 and task_id=16", [user])).rows[0]).toEqual({ status: 'completed' });
+  });
+  it('uses the Moscow anniversary across leap years regardless of session time zone', async () => {
+    await db.exec("reset role; set time zone 'America/New_York'");
+    try {
+      const result = await db.query(`
+        select public.future_letter_due_at('2027-12-16 12:00+03') = '2028-12-16 12:00+03' as leap,
+               public.future_letter_due_at('2028-02-29 01:00+03') = '2029-02-28 01:00+03' as february`);
+      expect(result.rows[0]).toEqual({ leap: true, february: true });
+    } finally { await db.exec('reset time zone'); }
+  });
+  it('keeps one private export record per letter before and after sending', async () => {
+    const exportSql = await read('docs/sql/future-letter-export.sql');
+    const body = 'Первая строка\nВторая строка';
+    const result = await submit(body);
+    await submit('Повтор');
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      await login(role);
+      await expect(db.query(exportSql)).rejects.toThrow('permission denied');
+    }
+    await db.exec('reset role');
+    const record = { letter_id: result.letter_id, recipient_email: 'confirmed@example.org', body };
+    expect((await db.query(exportSql)).rows).toMatchObject([{ ...record, status: 'pending' }]);
+    await due();
+    const [claimed] = await claim();
+    await start(claimed!);
+    await finish(claimed!, 'sent');
+    await db.exec('reset role');
+    expect((await db.query(exportSql)).rows).toMatchObject([{ ...record, status: 'sent' }]);
+    await db.exec('delete from public.future_letters');
+    expect((await db.query(exportSql)).rows).toMatchObject([{ ...record, status: null }]);
+    await db.exec('begin');
+    try {
+      await db.query('delete from auth.users where id = $1', [user]);
+      expect((await db.query(exportSql)).rows).toEqual([]);
+    } finally { await db.exec('rollback'); }
+  });
+  it('rolls back submission if the private copy cannot be written', async () => {
+    await db.exec('reset role; alter table future_letter_archive.responses add constraint reject_copy check (false)');
+    try {
+      await login();
+      await expect(submit()).rejects.toThrow('reject_copy');
+      await db.exec('reset role');
+      expect((await db.query('select id from public.future_letters')).rows).toEqual([]);
+      expect((await db.query('select task_id from public.task_responses')).rows).toEqual([]);
+    } finally {
+      await db.exec('reset role; alter table future_letter_archive.responses drop constraint reject_copy');
+    }
   });
   it('returns the reduced repeat response without overwriting the first letter', async () => {
     const first = await submit(); const again = await submit('Другое письмо');
@@ -83,6 +135,7 @@ describe('production RPC and delivery SQL compatibility', () => {
       await db.exec('reset role');
       expect((await db.query('select id from public.future_letters')).rows).toEqual([]);
       expect((await db.query('select task_id from public.task_responses')).rows).toEqual([]);
+      expect((await db.query('select letter_id from future_letter_archive.responses')).rows).toEqual([]);
       expect((await db.query('select status, completed_at from public.user_tasks where user_id=$1 and task_id=16', [user])).rows).toEqual([
         { status: 'not_started', completed_at: null },
       ]);
@@ -117,6 +170,7 @@ describe('production RPC and delivery SQL compatibility', () => {
   it('denies client table access and every internal RPC', async () => {
     for (const role of ['anon','authenticated']) {
       await login(role);
+      await expect(db.query('select * from future_letter_archive.responses')).rejects.toThrow('permission denied');
       await expect(db.query('select * from public.future_letters')).rejects.toThrow('permission denied');
       await expect(claim()).rejects.toThrow('permission denied');
       await expect(db.query('select public.reap_future_letter_locks()')).rejects.toThrow('permission denied');
