@@ -18,6 +18,9 @@ import { isRaskobkiSolution, type RaskobkiAnswer } from "../content/raskobki";
 import { isNonogramSolution, type CellMark } from "../content/nonogram";
 import { isFortuneIndex } from "../utils/fortune";
 
+const CALENDAR_LOAD_TIMEOUT_MS = 45_000;
+const calendarTimeout = new Error("Календарь не успел загрузиться. Попробуйте ещё раз.");
+
 const pendingLoads = new WeakMap<object, { userId: string; controller: AbortController; promise: Promise<void> }>();
 
 interface CalendarState {
@@ -77,9 +80,9 @@ export const useCalendarStore = defineStore("calendar", {
 
   actions: {
     // 1. Загрузка персонального календаря
-    async loadCalendar(userId: string, force = false) {
+    async loadCalendar(userId: string, force = false, restartPending = false) {
       const pending = pendingLoads.get(this);
-      if (pending?.userId === userId) return pending.promise;
+      if (pending?.userId === userId && !restartPending) return pending.promise;
       if (this.saving && this.currentUserId === userId) return;
       const date = campaignDate();
       if (!force && this.currentUserId === userId && this.loadedDate === date &&
@@ -101,21 +104,33 @@ export const useCalendarStore = defineStore("calendar", {
       this.saving = false;
       this.error = null;
       const promise = Promise.resolve().then(async () => {
+        const { signal } = controller;
+        let rejectOnAbort: (() => void) | undefined;
+        const deadline = setTimeout(() => controller.abort(calendarTimeout), CALENDAR_LOAD_TIMEOUT_MS);
         try {
-          controller.signal.throwIfAborted();
-          const tasks = await calendarService.getUserCalendar(userId, {
-            initialize: this.initializedUserId !== userId, signal: controller.signal,
+          signal.throwIfAborted();
+          // Release the UI even if a transport ignores cancellation. A stale
+          // attempt must never overwrite data from the current one.
+          const request = calendarService.getUserCalendar(userId, {
+            initialize: this.initializedUserId !== userId, signal,
           });
+          const cancelled = new Promise<never>((_, reject) => {
+            rejectOnAbort = () => reject(signal.reason);
+            signal.addEventListener("abort", rejectOnAbort, { once: true });
+          });
+          const tasks = await Promise.race([cancelled, request]);
           if (version !== this.loadVersion || controller.signal.aborted) return;
           this.tasks = tasks;
           this.initializedUserId = userId;
           this.loadedAt = Date.now();
           this.loadedDate = date;
         } catch (error) {
-          if (version !== this.loadVersion || controller.signal.aborted) return;
+          if (version !== this.loadVersion || (signal.aborted && signal.reason !== calendarTimeout)) return;
           controller.abort();
-          this.error = errorMessage(error, "Не удалось загрузить календарь");
+          this.error = errorMessage(signal.reason === calendarTimeout ? calendarTimeout : error, "Не удалось загрузить календарь");
         } finally {
+          clearTimeout(deadline);
+          if (rejectOnAbort) signal.removeEventListener("abort", rejectOnAbort);
           if (pendingLoads.get(this)?.controller === controller) pendingLoads.delete(this);
           if (version === this.loadVersion) this.loading = false;
         }

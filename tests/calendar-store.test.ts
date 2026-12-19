@@ -288,3 +288,29 @@ it('coalesces repeated loads, aborts on identity changes and ignores late respon
   expect(load).toHaveBeenCalledTimes(3);
   expect(store.tasks).toEqual([savedAssignment(7)]);
 });
+
+it('releases a stuck calendar read at its deadline and can load again', async () => {
+  vi.useFakeTimers();
+  try {
+    const store = useCalendarStore();
+    const stuck = deferred<CalendarTask[]>();
+    const load = vi.mocked(calendarService.getUserCalendar);
+    load.mockReturnValueOnce(stuck.promise).mockResolvedValueOnce([savedAssignment(2)]);
+    const first = store.loadCalendar('same-account');
+    await Promise.resolve();
+    const signal = load.mock.calls[0]?.[1]?.signal;
+
+    await vi.advanceTimersByTimeAsync(45_000);
+    await first;
+    expect(signal?.aborted).toBe(true);
+    expect(store.loading).toBe(false);
+    expect(store.error).toContain('не успел загрузиться');
+    expect(store.currentUserId).toBe('same-account');
+
+    await store.loadCalendar('same-account', true);
+    stuck.resolve([savedAssignment(1)]);
+    await Promise.resolve();
+    expect(store.tasks).toEqual([savedAssignment(2)]);
+    expect(store.error).toBeNull();
+  } finally { vi.useRealTimers(); }
+});

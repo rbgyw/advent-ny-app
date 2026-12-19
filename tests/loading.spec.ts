@@ -56,6 +56,40 @@ test('late calendar responses clear the timeout without a page reload', async ({
   await expect(page.locator('.calendar-completed').first()).toBeVisible();
 });
 
+for (const width of [393, 1440]) {
+  test(`retry restarts a stalled calendar without navigation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.clock.install();
+    await mockBackend(page, { completed: true });
+    const releaseFirst = barrier(), requested = barrier();
+    let attempts = 0;
+    let documents = 0;
+    page.on('request', request => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++;
+    });
+    await page.route('**/rest/v1/task_responses?*', async route => {
+      if (++attempts === 1) {
+        requested.release();
+        await releaseFirst.wait;
+        await route.abort().catch(() => {});
+        return;
+      }
+      await route.fallback();
+    });
+    await page.goto('/calendar', { waitUntil: 'domcontentloaded' });
+    try {
+      await requested.wait;
+      await page.clock.fastForward(30_001);
+      await expect(page.locator('.screen-loader')).toContainText('Загрузка занимает слишком много времени');
+      await page.getByRole('button', { name: 'Попробовать снова' }).click();
+      await expect(page.locator('.calendar-completed').first()).toBeVisible();
+      await expect(page).toHaveURL('/calendar');
+      expect(attempts).toBe(2);
+      expect(documents).toBe(1);
+    } finally { releaseFirst.release(); }
+  });
+}
+
 const desktopHouse = /\/assets\/house-[\w-]{8}\.svg$/;
 for (const { width, asset } of [
   { width: 393, asset: '**/0b1c1bca-21d4-457e-923b-451b4ee96792-*.svg' },

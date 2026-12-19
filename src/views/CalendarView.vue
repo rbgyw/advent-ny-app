@@ -247,6 +247,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
             </AppButton>
 
             <div v-if="calendarStore.error" class="calendar-notice" role="alert"><p>{{ calendarStore.error }}</p><AppButton type="button" @click="loadCalendar(user?.id, true)">Попробовать ещё раз</AppButton></div>
+            <p v-else-if="waitingForAssignments" class="calendar-notice" role="status">Загружаем задания…</p>
             <p v-else-if="!calendarStore.loading && !calendarStore.tasks.length" class="calendar-notice" role="status">Задания пока не назначены. Загляните чуть позже.</p>
             <p v-if="error" class="calendar-notice calendar-auth-error" role="alert">{{ error }}</p>
           </div>
