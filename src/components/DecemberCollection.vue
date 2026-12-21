@@ -81,7 +81,7 @@ onUnmounted(() => controller.abort());
 
 <style scoped>
 .december-collection { margin-top: 26px; }
-.collection-navigation { display: flex; align-items: center; justify-content: space-between; margin-top: 9px; color: var(--dec-ink); }
+.collection-navigation { font-size: 12px; display: flex; align-items: center; justify-content: space-between; margin-top: 9px; color: var(--dec-ink); }
 .collection-navigation button {
   width: 44px;
   height: 44px;

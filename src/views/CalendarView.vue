@@ -9,6 +9,7 @@ import PageLayout from '../components/ui/PageLayout.vue';
 import DesignCanvas from '../components/ui/DesignCanvas.vue';
 import MobileCalendarFlurries from '../components/MobileCalendarFlurries.vue';
 import SupportDialog from '../components/SupportDialog.vue';
+import CalendarCompletion from '../components/CalendarCompletion.vue';
 import { computed, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, shallowRef, watch, type VNodeRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink, useRouter } from 'vue-router'
@@ -51,12 +52,7 @@ const calendarStore = useCalendarStore()
 const waitingForAssignments = computed(() => calendarStore.loading && calendarStore.tasks.length === 0)
 const { user, loading, error } = storeToRefs(authStore)
 const mandatoryComplete = computed(() => !loading.value && hasCompletedMandatoryCalendarDays(calendarStore, user.value?.id))
-const completionDismissed = ref(false)
-watch(() => user.value?.id, () => { completionDismissed.value = false })
-watch(mandatoryComplete, (completed, previous) => {
-  if (completed && !previous) completionDismissed.value = false
-})
-function dismissCompletion() { completionDismissed.value = true }
+const calendarActive = ref(false)
 const { today } = useCampaignClock()
 const menu = ref<HTMLDetailsElement | null>(null)
 const supportDialog = ref<InstanceType<typeof SupportDialog>>()
@@ -157,6 +153,7 @@ watch(() => user.value?.id, userId => { void track(loadCalendar(userId)) }, { im
 function activate() {
   if (active) return
   active = true
+  calendarActive.value = true
   updateDesktop()
   if (opened) void loadCalendar(user.value?.id)
   opened = true
@@ -166,6 +163,7 @@ function activate() {
 }
 function deactivate() {
   active = false
+  calendarActive.value = false
   if (menu.value) menu.value.open = false
   supportDialog.value?.close()
   document.removeEventListener('visibilitychange', refreshVisibleCalendar)
@@ -261,20 +259,10 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
           </div>
         </DesignCanvas>
       </div>
+      <CalendarCompletion :eligible="mandatoryComplete" :active="calendarActive" :owner="user?.id" />
       <div class="calendar-ground-front" aria-hidden="true"><img :src="desktop ? snowFront : mobileGround" alt="" /></div>
     </div>
     <SupportDialog ref="supportDialog" />
-    <div v-if="mandatoryComplete && !completionDismissed" class="calendar-completion-backdrop">
-      <section class="calendar-completion-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-completion-title">
-        <button type="button" class="calendar-completion-close" aria-label="Закрыть" @click="dismissCompletion">×</button>
-        <span class="calendar-completion-icon" aria-hidden="true">✓</span>
-        <p class="calendar-completion-eyebrow">7 ИЗ 7 · ОБЯЗАТЕЛЬНЫЕ ЗАДАНИЯ</p>
-        <h2 id="calendar-completion-title">Все обязательные задания выполнены!</h2>
-        <p>Проверяйте информацию об итогах 25 декабря после 17:00.</p>
-        <p>А пока можно выполнить оставшиеся необязательные задания.</p>
-        <button type="button" class="calendar-completion-action" @click="dismissCompletion">К календарю</button>
-      </section>
-    </div>
   </PageLayout>
 </template>
 
@@ -357,17 +345,6 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
   color: #68381f;
   font: 700 clamp(10px, 1.6cqw, 12px)/1.35 var(--font-ui);
 }
-.calendar-completion-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: #210f0eb8; }
-.calendar-completion-dialog { position: relative; box-sizing: border-box; width: min(345px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 30px 26px 28px; border: 8px solid #fff2d6; outline: 1px solid #a7280b; border-radius: 20px; background: linear-gradient(110deg, #e8b77e, #fff0d2 60%, #efc087); color: #70492c; font: 400 14px/1.45 'Advent Inter', sans-serif; text-align: left; box-shadow: 0 16px 48px #210f0e70; }
-.calendar-completion-close { position: absolute; top: 4px; right: 9px; border: 0; background: transparent; color: #a7280b; font-size: 30px; cursor: pointer; }
-.calendar-completion-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #a7280b; color: white; font-size: 24px; }
-.calendar-completion-eyebrow { margin: 20px 0 10px; color: #a7280b; font-size: 10px; font-weight: 700; }
-.calendar-completion-dialog h2 { margin: 0 0 14px; color: #623c28; font: 600 26px/31px 'Advent STIX', serif; }
-.calendar-completion-dialog p:not(.calendar-completion-eyebrow) { margin: 0 0 14px; }
-.calendar-completion-action { display: block; width: 100%; min-height: 52px; margin-top: 26px; border: 0; border-radius: 12px; background: #a7280b; color: #ffe6bc; font: 700 14px/20px 'Advent Inter', sans-serif; cursor: pointer; }
-.calendar-completion-close:focus-visible, .calendar-completion-action:focus-visible { outline: 3px solid #2c624c; outline-offset: 3px; }
-.calendar-mandatory-complete { box-sizing: border-box; max-width: min(100%, 360px); margin: 8px 0 0; padding: 8px 14px; border: 1px solid #dfbc7f; border-radius: 14px; background: #fff4dd; color: #68381f; font: 500 13px/1.4 var(--font-ui); overflow-wrap: anywhere; }
-.calendar-mandatory-complete strong { font-weight: 700; }
 .calendar-daily:hover:not(:disabled) .calendar-daily-label { background: #fffaed; }
 .calendar-daily:disabled { cursor: default; }
 .calendar-menu summary::-webkit-details-marker { display:none; }

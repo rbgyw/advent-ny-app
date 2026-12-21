@@ -33,3 +33,27 @@ it('shuffles without changing the source or losing items', () => {
   expect(original).toEqual([1, 2, 3, 4]);
   expect(shuffledCollection(original, () => 0.99)).toEqual(original);
 });
+
+describe('published collection data', () => {
+  it('contains all 76 stories in 62 cards with their 91 local images and 57 films', async () => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const root = 'public/collections/';
+    const memories = JSON.parse(readFileSync(root + 'memories.json', 'utf8'));
+    const movies = JSON.parse(readFileSync(root + 'movies.json', 'utf8'));
+    const entries = memories.flatMap((card: { entries: unknown[] }) => card.entries);
+    expect(memories).toHaveLength(62);
+    expect(entries).toHaveLength(76);
+    expect(entries.flatMap((entry: { photoLinks: string[] }) => entry.photoLinks)).toHaveLength(91);
+    expect(movies).toHaveLength(57);
+    for (const entry of entries) {
+      expect(entry.photos).toHaveLength(entry.photoLinks.length);
+      expect(entry.photos.every((path: string) => path && existsSync(root + path))).toBe(true);
+      expect(entry.photoLinks.every((url: string) => url.startsWith('https://disk.yandex.ru/'))).toBe(true);
+    }
+    for (const movie of movies) {
+      expect(movie.title).toBeTruthy();
+      expect(movie.imageUrl && existsSync(root + movie.imageUrl)).toBe(true);
+      expect(movie.sourceUrl).toMatch(/^https:\/\/disk\.yandex\.ru\//);
+    }
+  });
+});
