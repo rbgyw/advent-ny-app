@@ -139,6 +139,12 @@ function openWindow(day: number) {
     void router.push({ name: 'task', params: { id: day } })
   }
 }
+function focusCalendar() {
+  const availableWindow = '.calendar-window[aria-disabled="false"]:not(:disabled)'
+  const target = scene.value?.querySelector<HTMLButtonElement>(`${availableWindow}.is-today`)
+    ?? scene.value?.querySelector<HTMLButtonElement>(availableWindow)
+  target?.focus()
+}
 async function loadCalendar(userId: string | undefined, force = false) {
   if (!userId) { calendarStore.reset(); return }
   await calendarStore.loadCalendar(userId, force)
@@ -259,7 +265,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
           </div>
         </DesignCanvas>
       </div>
-      <CalendarCompletion :eligible="mandatoryComplete" :active="calendarActive" :owner="user?.id" />
+      <CalendarCompletion :eligible="mandatoryComplete" :active="calendarActive" :owner="user?.id" @focus-calendar="focusCalendar" />
       <div class="calendar-ground-front" aria-hidden="true"><img :src="desktop ? snowFront : mobileGround" alt="" /></div>
     </div>
     <SupportDialog ref="supportDialog" />

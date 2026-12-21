@@ -9,8 +9,10 @@ import badgeStar from '../assets/calendar/completion/6967670aae369a28.svg';
 import badgeCheck from '../assets/calendar/completion/669242f80459ec02.svg';
 
 const props = defineProps<{ eligible: boolean; active: boolean; owner?: string }>();
-// Touch tablets use the compact badge even when their landscape viewport is wide.
-const persistentMedia = window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)');
+const emit = defineEmits<{ focusCalendar: [] }>();
+// Wide desktop layouts must work even with a touchscreen or DevTools touch emulation.
+// Compact, taller touch layouts (e.g. 1376 × 1032 iPad) keep the badge.
+const persistentMedia = window.matchMedia('(min-width: 1440px), (min-width: 1024px) and (min-aspect-ratio: 5/3), (min-width: 1024px) and (hover: hover) and (pointer: fine)');
 const persistent = ref(persistentMedia.matches);
 const container = ref<InstanceType<typeof AppDialog> | HTMLElement>();
 function getDialog() {
@@ -77,7 +79,7 @@ onBeforeUnmount(() => {
     <h2 id="calendar-completion-title">Все обязательные задания выполнены!</h2>
     <p>Всем победителям придёт письмо на почту <strong>25 декабря после 17:00</strong> — в нём будет информация, как получить подарок.</p>
     <p>А пока не останавливайтесь: открывайте оставшиеся окна адвента!</p>
-    <button v-if="!persistent" type="button" class="calendar-completion-action" @click="close">К календарю</button>
+    <button type="button" class="calendar-completion-action" @click="persistent ? emit('focusCalendar') : close()">К календарю</button>
   </component>
 </template>
 
@@ -120,6 +122,7 @@ onBeforeUnmount(() => {
     url('../assets/calendar/completion/d05e8a063a2a4db7.svg') center / calc(100% - 8px) calc(100% - 8px) no-repeat,
     url('../assets/calendar/completion/457bf657da31668e.svg') center / 100% 100% no-repeat, #fff5e3;
 }
+.calendar-completion-panel .calendar-completion-action { margin-top: 24px; }
 .calendar-completion-panel h2 { font-size: clamp(20px, 1.81vw, 26px); line-height: 1.19; }
 @media (max-width: 360px) { .calendar-completion-dialog { padding-inline: 24px; } }
 </style>

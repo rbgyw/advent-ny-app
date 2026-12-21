@@ -78,7 +78,12 @@ for (const width of [1024, 1440]) {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect(panel).toBeVisible();
     await expect(panel.getByRole('heading')).toHaveText('Все обязательные задания выполнены!');
-    await expect(panel.getByRole('button')).toHaveCount(0);
+    const calendarAction = panel.getByRole('button',{name:'К календарю'});
+    await expect(calendarAction).toBeVisible();
+    await expect(panel.getByRole('button',{name:'Закрыть'})).toHaveCount(0);
+    await calendarAction.click();
+    await expect(page.locator('.calendar-window:focus')).toHaveCount(1);
+    await expect(panel).toBeVisible();
     await expect(page.locator('.calendar-completion-dialog, .calendar-mandatory-complete')).toHaveCount(0);
     await expectNoWindowOverlap(page,'.calendar-completion-panel');
     await page.screenshot({path:test.info().outputPath('desktop-panel.png'),fullPage:true});
@@ -100,6 +105,36 @@ for (const width of [1024, 1440]) {
     await expect(panel).toBeVisible();
   });
 }
+
+// DevTools can emulate a touch pointer at ordinary desktop viewport sizes.
+test.describe('wide touch and emulated desktop', () => {
+  test.use({hasTouch:true,isMobile:true});
+  for (const size of [{width:1366,height:768},{width:1440,height:811},{width:1920,height:1080}]) {
+    test(`7/7 stays open on a desktop-shaped touch viewport at ${size.width}px`, async ({page}) => {
+      await page.setViewportSize(size);
+      const backend = await mockBackend(page);
+      for (const day of mandatoryCalendarDays) backend.completed.add(taskIdAtPosition(day));
+      await page.goto('/calendar');
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      const panel = page.locator('.calendar-completion-panel');
+      const badge = page.locator('.calendar-mandatory-complete');
+      await expect(panel).toBeVisible();
+      await expect(badge).toHaveCount(0);
+      await expect(page.locator('.calendar-completion-dialog')).toHaveCount(0);
+      await expectNoWindowOverlap(page,'.calendar-completion-panel');
+      await page.screenshot({path:test.info().outputPath('emulated-desktop-panel.png'),fullPage:true});
+      await panel.getByRole('button',{name:'К календарю'}).click();
+      await expect(page.locator('.calendar-window:focus')).toHaveCount(1);
+      await expect(panel).toBeVisible();
+      await page.setViewportSize({width:1376,height:1032});
+      await expect(badge).toBeVisible();
+      await expect(panel).toHaveCount(0);
+      await page.setViewportSize(size);
+      await expect(panel).toBeVisible();
+      await expect(badge).toHaveCount(0);
+    });
+  }
+});
 
 test.describe('touch tablets', () => {
   test.use({hasTouch:true,isMobile:true});
