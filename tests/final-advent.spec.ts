@@ -10,14 +10,14 @@ for (const width of [320, 1440]) {
     backend.responses[7] = { submitted_for_review: true, level: 'team' };
     await page.goto('/calendar');
     await expect(page.locator('.calendar-review')).toHaveCount(1);
-    await expect(page.locator('.calendar-mandatory-complete')).toHaveCount(0);
+    await expect(page.locator('.calendar-completion-dialog')).toHaveCount(0);
     backend.completed.add(7);
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await expect(page.locator('.calendar-mandatory-complete')).toBeVisible();
+    await expect(page.locator('.calendar-completion-dialog')).toBeVisible();
     await page.reload();
-    await expect(page.locator('.calendar-mandatory-complete')).toBeVisible();
+    await expect(page.locator('.calendar-completion-dialog')).toBeVisible();
     await page.reload();
-    await expect(page.locator('.calendar-mandatory-complete')).toBeVisible();
+    await expect(page.locator('.calendar-completion-dialog')).toBeVisible();
   });
   test(`collections keep long text and navigation inside the viewport at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
