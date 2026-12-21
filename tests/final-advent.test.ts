@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasCompletedMandatoryCalendarDays, mandatoryCalendarDays } from '../src/utils/calendar';
-import { shuffledCollection } from '../src/utils/collection';
+import { collectionLocalImage, shuffledCollection } from '../src/utils/collection';
 
 describe('mandatory completion banner', () => {
   const owner = 'first-account';
@@ -43,17 +43,25 @@ describe('published collection data', () => {
     const entries = memories.flatMap((card: { entries: unknown[] }) => card.entries);
     expect(memories).toHaveLength(62);
     expect(entries).toHaveLength(76);
-    expect(entries.flatMap((entry: { photoLinks: string[] }) => entry.photoLinks)).toHaveLength(91);
+    expect(entries.flatMap((entry: { photos: string[] }) => entry.photos)).toHaveLength(91);
     expect(movies).toHaveLength(57);
     for (const entry of entries) {
-      expect(entry.photos).toHaveLength(entry.photoLinks.length);
+      expect(entry).not.toHaveProperty('photoLinks');
       expect(entry.photos.every((path: string) => path && existsSync(root + path))).toBe(true);
-      expect(entry.photoLinks.every((url: string) => url.startsWith('https://disk.yandex.ru/'))).toBe(true);
+      expect(entry.photos.every((path: string) => path.startsWith('images/final-december/'))).toBe(true);
     }
     for (const movie of movies) {
       expect(movie.title).toBeTruthy();
       expect(movie.imageUrl && existsSync(root + movie.imageUrl)).toBe(true);
-      expect(movie.sourceUrl).toMatch(/^https:\/\/disk\.yandex\.ru\//);
+      expect(movie).not.toHaveProperty('sourceUrl');
+      expect(movie.imageUrl).toMatch(/^images\/final-december\//);
     }
   });
+});
+
+it('rejects external images in the final collections, including old disk URLs', () => {
+  const source = new URL('https://advent.example/collections/memories.json');
+  expect(collectionLocalImage('images/photo.webp', source)).toBe('https://advent.example/collections/images/photo.webp');
+  expect(collectionLocalImage('https://disk.yandex.ru/i/example', source)).toBeUndefined();
+  expect(collectionLocalImage('//other.example/photo.webp', source)).toBeUndefined();
 });

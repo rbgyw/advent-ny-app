@@ -181,7 +181,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
 
 <template>
   <PageLayout background-variant="calendar" class="calendar-page" @keydown.esc="closeMenu">
-    <div ref="scene" class="calendar-layout" :class="{ 'calendar-layout-desktop': desktop }">
+    <div ref="scene" class="calendar-layout" :class="{ 'calendar-layout-desktop': desktop, 'has-mandatory-completion': mandatoryComplete && calendarActive }">
       <img v-if="desktop" class="calendar-snowfall" :src="snowfall" alt="" />
       <MobileCalendarFlurries v-else />
       <div v-if="desktop" class="calendar-fullbleed" aria-hidden="true">
@@ -389,6 +389,8 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
   min-height: 100svh;
   overflow: clip;
 }
+/* Reserve a clear row for the mobile badge between the daily action and the roof. */
+.calendar-layout:not(.calendar-layout-desktop).has-mandatory-completion { --copy-bottom: 82px; }
 /* The roof reserves space beneath the copy. The rest of the native canvas extends above it. */
 .calendar-building { position: relative; flex: 1 0 var(--facade-height); }
 .calendar-building .calendar-stage {

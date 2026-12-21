@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import DecemberTaskLayout from './DecemberTaskLayout.vue';
 import DecemberCollection from './DecemberCollection.vue';
 import television from '../assets/dec-24/christmas-movies.png';
-import { collectionImage, collectionRecord, collectionText } from '../utils/collection';
+import { collectionLocalImage, collectionRecord, collectionText } from '../utils/collection';
 import type { DecemberTaskProps, DecemberTaskEvents } from '../types/december';
 
 const props = defineProps<DecemberTaskProps>();
@@ -20,8 +20,7 @@ function parseMovie(value: unknown, source: URL) {
     year: typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999 ? year : undefined,
     comment: collectionText(item.comment),
     author: collectionText(item.author),
-    image: collectionImage(item.imageUrl, source),
-    source: collectionImage(item.sourceUrl, source),
+    image: collectionLocalImage(item.imageUrl, source),
     alt: collectionText(item.imageAlt) || title,
   };
 }
@@ -53,7 +52,6 @@ function markViewed() {
           <img v-if="item.image && !brokenImages.has(item.image)" class="movie-image" :src="item.image" :alt="item.alt" loading="lazy" decoding="async"
             @error="brokenImages.add(item.image)" />
           <p v-else-if="item.image" role="status">Не удалось загрузить постер.</p>
-          <a v-if="item.source" class="movie-source" :href="item.source" target="_blank" rel="noopener noreferrer">Открыть постер</a>
           <template v-if="item.comment">
             <p class="movie-note">Совет коллеги</p>
             <p class="movie-comment">{{ item.comment }}</p>
@@ -76,7 +74,6 @@ function markViewed() {
 .movie-image { display: block; width: auto; max-width: 100%; height: auto; max-height: 580px; margin: 18px auto 0; object-fit: contain; background: var(--dec-paper); border-radius: 12px; }
 .movie-details { min-width: 0; padding: 18px; color: #70492c; overflow-wrap: anywhere; }
 .movie-author { margin: 8px 0; color: var(--dec-red); font-size: 14px; font-weight: 700; white-space: pre-line; }
-.movie-source { display: inline-block; margin-top: 8px; color: var(--dec-red); text-decoration: underline; }
 .movie-details h3 { margin: 0 0 6px; color: var(--dec-ink); font: 500 22px/27px 'Advent Inter', sans-serif; }
 .movie-year { font-size: 12px; }
 .movie-note { margin-top: 14px; color: var(--dec-red); font-size: 12px; font-weight: 700; }

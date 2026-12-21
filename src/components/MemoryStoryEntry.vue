@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, useId } from 'vue';
 
-type Photo = { image?: string; link?: string };
+type Photo = { image: string };
 const props = defineProps<{ name: string; role: string; text: string; photos: Photo[]; alt: string }>();
 const currentPhoto = ref(0);
 const brokenImages = ref(new Set<string>());
@@ -36,15 +36,9 @@ onBeforeUnmount(() => observer?.disconnect());
     <p v-if="role" class="memory-role">{{ role }}</p>
     <div v-if="photo" class="memory-gallery">
       <div class="memory-photo-frame">
-        <a v-if="hasImage && photo.link" :href="photo.link" target="_blank" rel="noopener noreferrer"
-          :aria-label="'Открыть фотографию' + (photos.length > 1 ? ' ' + (currentPhoto + 1) : '')">
-          <img class="memory-photo" :src="photo.image" :alt="alt" loading="lazy" decoding="async" @error="markBroken(photo.image)" />
-        </a>
-        <img v-else-if="hasImage" class="memory-photo" :src="photo.image" :alt="alt" loading="lazy" decoding="async" @error="markBroken(photo.image)" />
-        <div v-else class="memory-photo-unavailable">
-          <p v-if="photo.image" role="status">Не удалось загрузить фотографию.</p>
-          <a v-if="photo.link" class="memory-link" :href="photo.link" target="_blank" rel="noopener noreferrer">Открыть фотографию{{ photos.length > 1 ? ' ' + (currentPhoto + 1) : '' }}</a>
-        </div>
+        <img v-if="hasImage" class="memory-photo" :src="photo.image" :alt="alt" loading="lazy"
+          decoding="async" @error="markBroken(photo.image)" />
+        <p v-else class="memory-photo-unavailable" role="status">Не удалось загрузить фотографию.</p>
         <span v-if="photos.length > 1" class="memory-photo-count" aria-live="polite">{{ currentPhoto + 1 }} / {{ photos.length }}</span>
       </div>
       <nav v-if="photos.length > 1" class="memory-photo-navigation" aria-label="Фотографии истории">
@@ -66,10 +60,8 @@ onBeforeUnmount(() => observer?.disconnect());
 .memory-role { margin: 0; font: 400 12px/17px 'Advent Inter', sans-serif; white-space: pre-line; }
 .memory-gallery { margin-top: 18px; }
 .memory-photo-frame { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; }
-.memory-photo-frame a { display: block; border-radius: 12px; }
 .memory-photo { display: block; width: auto; max-width: 100%; max-height: 580px; height: auto; margin-inline: auto; object-fit: contain; border-radius: 12px; }
 .memory-photo-unavailable { padding: 12px; border: 1px solid var(--dec-border); border-radius: 12px; }
-.memory-link { color: var(--dec-red); text-decoration: underline; }
 .memory-photo-count { position: absolute; bottom: 8px; right: 12px; background: #fff5e3; border-radius: 20px; padding: 3px 10px; font-size: 11px; line-height: 16px; pointer-events: none; }
 .memory-photo-navigation { display: flex; flex-wrap: wrap; justify-content: center; }
 .memory-photo-navigation button { border: 0; padding: 0; background: transparent; width: 26px; height: 28px; display: grid; place-items: center; cursor: pointer; }

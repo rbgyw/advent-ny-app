@@ -2,7 +2,7 @@
 import DecemberTaskLayout from './DecemberTaskLayout.vue';
 import DecemberCollection from './DecemberCollection.vue';
 import MemoryStoryEntry from './MemoryStoryEntry.vue';
-import { collectionImage, collectionRecord, collectionText } from '../utils/collection';
+import { collectionLocalImage, collectionRecord, collectionText } from '../utils/collection';
 import type { DecemberTaskProps, DecemberTaskEvents } from '../types/december';
 
 const props = defineProps<DecemberTaskProps>();
@@ -15,13 +15,10 @@ function parseMemory(value: unknown, source: URL) {
   return {
     title: collectionText(item.title),
     entries: entries.map(entry => {
-      const legacyPhoto = collectionImage(entry.photoUrl, source);
-      const images = Array.isArray(entry.photos) ? entry.photos.map(path => collectionImage(path, source)) : [];
+      const legacyPhoto = collectionLocalImage(entry.photoUrl, source);
+      const images = Array.isArray(entry.photos) ? entry.photos.map(path => collectionLocalImage(path, source)) : [];
       if (legacyPhoto) images.unshift(legacyPhoto);
-      const links = Array.isArray(entry.photoLinks) ? entry.photoLinks.map(path => collectionImage(path, source)) : [];
-      const photos = Array.from({ length: Math.max(images.length, links.length) }, (_, index) => ({
-        image: images[index], link: links[index],
-      })).filter(photo => photo.image || photo.link);
+      const photos = images.filter((image): image is string => Boolean(image)).map(image => ({ image }));
       const name = collectionText(entry.name);
       const role = collectionText(entry.role);
       const text = collectionText(entry.text);
