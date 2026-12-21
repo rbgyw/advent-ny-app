@@ -12,6 +12,8 @@ for (const width of [320, 1440]) {
     await expect(page.locator('.calendar-review')).toHaveCount(1);
     await expect(page.locator('.calendar-mandatory-complete')).toHaveCount(0);
     backend.completed.add(7);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('.calendar-mandatory-complete')).toBeVisible();
     await page.reload();
     await expect(page.locator('.calendar-mandatory-complete')).toBeVisible();
     await page.reload();
