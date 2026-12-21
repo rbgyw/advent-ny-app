@@ -8,6 +8,14 @@ const emit = defineEmits<{ vote: [liked: boolean]; settled: [] }>();
 const media = ref<HTMLVideoElement>();
 const mediaFailed = ref(false);
 const playing = ref(false);
+// All of today's videos are vertical 9:16; metadata also supports other formats.
+const mediaAspectRatio = ref<string>();
+function updateMediaAspectRatio() {
+  const player = media.value;
+  if (player && player.videoWidth > 0 && player.videoHeight > 0) {
+    mediaAspectRatio.value = `${player.videoWidth} / ${player.videoHeight}`;
+  }
+}
 const drag = ref(0);
 const dragging = ref(false);
 let pointer: { id: number; x: number; y: number } | null = null;
@@ -15,7 +23,7 @@ const movement = computed(() => ({ '--drag-x': `${drag.value}px`, '--drag-rotati
 
 function resetDrag() { pointer = null; dragging.value = false; drag.value = 0; }
 watch([() => props.video?.id, () => props.busy], () => resetDrag());
-watch(() => props.video?.id, () => { mediaFailed.value = false; playing.value = false; });
+watch(() => props.video?.id, () => { mediaFailed.value = false; playing.value = false; mediaAspectRatio.value = undefined; });
 function pointerDown(event: PointerEvent) {
   if (!props.video || props.busy || event.button > 0 || event.isPrimary === false ||
     (event.target instanceof Element && event.target.closest('button, a'))) return;
@@ -69,9 +77,9 @@ function animationEnd(event: AnimationEvent) {
     <article class="video-swipe-card" :class="[swipe && `swipe-${swipe}`, { 'is-dragging': dragging }]" :style="movement"
       :aria-label="video?.title ?? 'Видео скоро появится'" @pointerdown="pointerDown" @pointermove="pointerMove"
       @pointerup="pointerUp" @pointercancel="resetDrag" @lostpointercapture="lostCapture" @animationend="animationEnd">
-      <div class="video-portrait">
+      <div class="video-portrait" :style="{ aspectRatio: mediaAspectRatio }">
         <video v-if="video && !mediaFailed" :key="video.id" ref="media" :src="video.videoUrl" :poster="video.posterUrl"
-          :controls="playing" playsinline preload="metadata" :aria-label="video.title" @play="playing = true" @error="mediaFailed = true" />
+          :controls="playing" playsinline preload="metadata" :aria-label="video.title" @loadedmetadata="updateMediaAspectRatio" @resize="updateMediaAspectRatio" @play="playing = true" @error="mediaFailed = true" />
         <div v-if="!playing || mediaFailed || !video" class="video-placeholder" :class="{ 'has-poster': video?.posterUrl && !mediaFailed }">
           <template v-if="mediaFailed">
             <p role="status">Видео не удалось загрузить.</p>
@@ -98,8 +106,8 @@ function animationEnd(event: AnimationEvent) {
 .video-card-viewport { min-width: 0; overflow: hidden; margin-inline: -8px; padding-inline: 8px; }
 .video-swipe-card { touch-action: pan-y; transform: translateX(var(--drag-x)) rotate(var(--drag-rotation)); transition: transform 180ms ease; transform-origin: 50% 75%; user-select: none; }
 .video-swipe-card.is-dragging { transition: none; cursor: grabbing; }
-.video-portrait { position: relative; width: calc(100% - 2px); aspect-ratio: 311 / 468; margin-inline: 1px; overflow: hidden; border-radius: 16px; background: var(--color-paper) url('../assets/dec-22/placeholder.svg') center / cover no-repeat; }
-.video-portrait video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.video-portrait { position: relative; width: calc(100% - 2px); aspect-ratio: 9 / 16; margin-inline: 1px; overflow: hidden; border-radius: 16px; background: var(--color-paper) url('../assets/dec-22/placeholder.svg') center / cover no-repeat; }
+.video-portrait video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .video-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px; padding: 16px; color: #fff0c4; text-align: center; }
 .video-placeholder:not(.has-poster) { background: var(--color-paper) url('../assets/dec-22/placeholder.svg') center / cover no-repeat; }
 .video-placeholder:not(.has-poster) > :first-child { margin-top: -12px; }

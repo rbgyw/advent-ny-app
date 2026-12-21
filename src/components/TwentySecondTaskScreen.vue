@@ -12,7 +12,8 @@ const { videos, state, loading, busy, error, swipe, rankingOpen, current, rankin
 const votedCount = computed(() => state.value?.votes.length ?? 0);
 const likedCount = computed(() => state.value?.votes.filter(vote => vote.liked).length ?? 0);
 const progress = computed(() => videos.value.length ? votedCount.value / videos.value.length * 100 : 0);
-const top = computed(() => ranking.value.slice(0, 3));
+// The shared ranking is already sorted by likes, then by stable video ID.
+const leader = computed(() => ranking.value[0]);
 const hasLikes = computed(() => state.value?.ranking.some(video => video.likes > 0));
 function refreshOnFocus() { if (document.visibilityState !== 'hidden') void refreshState(); }
 onMounted(() => {
@@ -27,18 +28,18 @@ onBeforeUnmount(() => {
 
 <template>
   <DecemberTaskLayout v-bind="props" :brand-src="brand"
-    :title="rankingOpen ? 'Топ-3 роликов' : 'Свет, камера, контент!'" @back="emit('back')" @retry="emit('retry')">
+    :title="rankingOpen ? 'Лидер голосования' : 'Свет, камера, контент!'" @back="emit('back')" @retry="emit('retry')">
     <template v-if="rankingOpen">
       <p class="video-thanks" role="status">Спасибо! Ваши оценки учтены.</p>
       <p class="video-summary">Вам понравилось {{ likedCount }} из {{ state?.totalVideos ?? 0 }} видео.</p>
-      <ol v-if="top.length" class="video-ranking" aria-label="Общий топ роликов по лайкам всех пользователей">
-        <li v-for="(video, index) in top" :key="video.id" class="video-rank-row">
-          <span class="video-rank-number">{{ index + 1 }}</span>
-          <span class="video-rank-title">{{ video.title }}</span>
-          <span class="video-rank-likes" :aria-label="`Лайков: ${video.likes}`">{{ video.likes }} <span aria-hidden="true">❤</span></span>
+      <ol v-if="leader" class="video-ranking" aria-label="Лидер по лайкам всех пользователей">
+        <li :key="leader.id" class="video-rank-row">
+          <span class="video-rank-number">1</span>
+          <span class="video-rank-title">{{ leader.title }}</span>
+          <span class="video-rank-likes" :aria-label="`Лайков: ${leader.likes}`">{{ leader.likes }} <span aria-hidden="true">❤</span></span>
         </li>
       </ol>
-      <p v-else class="video-no-likes" role="status">{{ hasLikes ? 'Рейтинг пока недоступен.' : 'Пока у роликов нет лайков. Топ появится, когда участники выберут понравившиеся видео.' }}</p>
+      <p v-else class="video-no-likes" role="status">{{ hasLikes ? 'Рейтинг пока недоступен.' : 'Пока у роликов нет лайков. Лидер появится, когда участники выберут понравившиеся видео.' }}</p>
       <div v-if="error" class="video-error" role="alert">
         <p>{{ error }}</p>
         <button class="december-link" type="button" :disabled="busy" @click="refreshState">Обновить рейтинг</button>
@@ -49,7 +50,7 @@ onBeforeUnmount(() => {
       <div class="december-copy video-intro">
         <p>Как выглядит жизнь ГЕРОФАРМ через камеру сотрудников? Участники «Мастерской контента» снимают видео о компании, своих командах и событиях, в которых участвуют сами.</p>
         <p>«Мастерская контента» — одно из направлений программы амбассадоров ГЕРОФАРМ. Сегодня смотрите работы участников и выбирайте ролики, которые понравились больше всего.</p>
-        <p>Понравилось видео — нажмите кнопку «Понравилось», не очень — «Пропустить». По итогам голосования здесь появится тройка лидеров</p>
+        <p>Понравилось видео — нажмите кнопку «Понравилось», не очень — «Пропустить». По итогам голосования здесь появится ролик, набравший больше всего лайков.</p>
       </div>
       <p v-if="loading" class="video-loading" role="status">Загружаем ролики…</p>
       <template v-else-if="!error || state">

@@ -47,6 +47,24 @@ describe('portrait swipe card', () => {
     await view.get('article').trigger('pointerup', { pointerId: 1, clientX: 240, clientY: 450 });
     expect(view.emitted('vote')).toBeUndefined();
   });
+  it('uses the intrinsic media aspect ratio and resets it for the next video', async () => {
+    const view = card();
+    const player = view.get('video');
+    Object.defineProperties(player.element, {
+      videoWidth: { configurable: true, value: 1080 },
+      videoHeight: { configurable: true, value: 1920 },
+    });
+    await player.trigger('loadedmetadata');
+    expect(view.get<HTMLElement>('.video-portrait').element.style.aspectRatio).toBe('1080 / 1920');
+    Object.defineProperties(player.element, {
+      videoWidth: { configurable: true, value: 1920 },
+      videoHeight: { configurable: true, value: 1080 },
+    });
+    await player.trigger('resize');
+    expect(view.get<HTMLElement>('.video-portrait').element.style.aspectRatio).toBe('1920 / 1080');
+    await view.setProps({ video: { ...video, id: 'v2' } });
+    expect(view.get<HTMLElement>('.video-portrait').element.style.aspectRatio).toBe('');
+  });
   it('reports the end of an outgoing animation and offers a retry for failed media', async () => {
     const view = card({ swipe: 'right' });
     await view.get('article').trigger('animationend');
