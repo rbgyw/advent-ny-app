@@ -1,34 +1,34 @@
 [
   {
     "id": "video-01",
-    "title": "Название ролика",
-    "author": "Имя автора или команда",
-    "description": "Короткое описание",
-    "videoUrl": "videos/video-01.mp4",
-    "posterUrl": "images/video-01.jpg"
+    "title": "Поздравление от PR-отдела",
+    "author": "Лукомская Александра, Жигалова Светлана, Ушакова Надежда, Романовская Владислава, Соколова Кристина, Солдатова Наталья, Сташенко Софья, Корчагина Анастасия",
+    "description": "",
+    "videoUrl": "videos/pr.mp4",
+    "posterUrl": ""
   },
   {
     "id": "video-02",
-    "title": "Название ролика",
-    "author": "Имя автора или команда",
-    "description": "Короткое описание",
-    "videoUrl": "videos/video-02.mp4",
-    "posterUrl": "images/video-02.jpg"
+    "title": "Поздравление от ПП Оболенск",
+    "author": "Настя Королева, Катя Дягилева, Ира Исланова, Диана Родина, Рома Булгаков, Никита Григорьев",
+    "description": "",
+    "videoUrl": "videos/obolensk.mp4",
+    "posterUrl": ""
   },
   {
     "id": "video-03",
-    "title": "Название ролика",
-    "author": "Имя автора или команда",
-    "description": "Короткое описание",
-    "videoUrl": "videos/video-03.mp4",
-    "posterUrl": "images/video-03.jpg"
+    "title": "Поздравление от R&D центра",
+    "author": "Елена Городняя, Мария Расторгуева, Алина Кошкина, Алексей Акинин, Александр Яровиков, Ирина Левченко",
+    "description": "",
+    "videoUrl": "videos/rnd.mp4",
+    "posterUrl": ""
   },
   {
     "id": "video-04",
-    "title": "Название ролика",
-    "author": "Имя автора или команда",
-    "description": "Короткое описание",
-    "videoUrl": "videos/video-04.mp4",
-    "posterUrl": "images/video-04.jpg"
+    "title": "Поздравление от региональных сотрудников",
+    "author": "Балашова Екатерина, Егорова Юлия, Чулкова Кристина, Хрипункова Екатерина, Апарина Оксана, Самохина Наталья, Карташова Светлана",
+    "description": "",
+    "videoUrl": "videos/reg_sotr.mp4",
+    "posterUrl": ""
   }
 ]
