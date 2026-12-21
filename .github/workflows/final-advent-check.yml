@@ -1,0 +1,26 @@
+name: Final Advent branch verification
+on:
+  push:
+    branches:
+      - feat/final-advent-23-24
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_SUPABASE_URL: http://127.0.0.1:54321
+      VITE_SUPABASE_ANON_KEY: local-audit-public-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- tests/final-advent.test.ts tests/calendar-store.test.ts tests/calendar-service.test.ts tests/photo-review-status.test.ts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- --project=chromium tests/final-advent.spec.ts tests/document-feedback.spec.ts --grep '7/7|collections keep|task (23|24) uses'
