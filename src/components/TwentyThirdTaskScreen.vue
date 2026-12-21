@@ -1,19 +1,31 @@
 <script setup lang="ts">
-import { ref } from 'vue';
 import DecemberTaskLayout from './DecemberTaskLayout.vue';
 import DecemberCollection from './DecemberCollection.vue';
-import { collectionImage, collectionRecord, collectionText } from '../utils/collection';
+import MemoryStoryEntry from './MemoryStoryEntry.vue';
+import { collectionLocalImage, collectionRecord, collectionText } from '../utils/collection';
 import type { DecemberTaskProps, DecemberTaskEvents } from '../types/december';
 
 const props = defineProps<DecemberTaskProps>();
 const emit = defineEmits<Pick<DecemberTaskEvents, 'back' | 'retry' | 'save'>>();
-const brokenImages = ref(new Set<string>());
 
 function parseMemory(value: unknown, source: URL) {
   const item = collectionRecord(value);
-  const photo = collectionImage(item.photoUrl, source);
-  if (!photo) throw new Error('Expected a designed memory card image');
-  return { photo, alt: collectionText(item.photoAlt) || 'Воспоминание сотрудника ГЕРОФАРМ' };
+  const entries = Array.isArray(item.entries) ? item.entries.map(collectionRecord) : [item];
+  if (!entries.length) throw new Error('Expected at least one memory');
+  return {
+    title: collectionText(item.title),
+    entries: entries.map(entry => {
+      const legacyPhoto = collectionLocalImage(entry.photoUrl, source);
+      const images = Array.isArray(entry.photos) ? entry.photos.map(path => collectionLocalImage(path, source)) : [];
+      if (legacyPhoto) images.unshift(legacyPhoto);
+      const photos = images.filter((image): image is string => Boolean(image)).map(image => ({ image }));
+      const name = collectionText(entry.name);
+      const role = collectionText(entry.role);
+      const text = collectionText(entry.text);
+      if (!name && !text && !photos.length) throw new Error('Expected memory content');
+      return { name, role, text, photos, alt: collectionText(entry.photoAlt) || 'Воспоминание сотрудника ГЕРОФАРМ' };
+    }),
+  };
 }
 
 function markViewed() {
@@ -32,13 +44,10 @@ function markViewed() {
             <p>Сегодня они собраны в карточках. Листайте и узнавайте, что происходило в разных командах и какие события стали важными для ваших коллег.</p>
     </div>
     <DecemberCollection title="Истории коллег" filename="memories.json" empty-message="Истории коллег пока не опубликованы."
-      :parse-item="parseMemory" @ready="markViewed">
+      :parse-item="parseMemory" shuffle @ready="markViewed">
       <template #default="{ item }">
-        <div class="memory-photo">
-          <img v-if="item.photo && !brokenImages.has(item.photo)" :src="item.photo" :alt="item.alt"
-            @error="brokenImages.add(item.photo)" />
-          <p v-else>Место для фотографии</p>
-        </div>
+        <h3 v-if="item.title" class="memory-group-title">{{ item.title }}</h3>
+        <MemoryStoryEntry v-for="(entry, entryIndex) in item.entries" :key="entryIndex" v-bind="entry" />
 
       </template>
     </DecemberCollection>
@@ -53,23 +62,7 @@ function markViewed() {
 </template>
 
 <style scoped>
-.memory-photo {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-height: 180px;
-  overflow: hidden;
-  background: url('../assets/dec-23/photo-placeholder.svg') center / cover no-repeat,
-    linear-gradient(150deg, #7b210e, #a7280b 55%, #d25820);
-  color: #ffe6bc;
-  font-weight: 700;
-  text-align: center;
-}
-.memory-photo img { display: block; width: 100%; height: auto; object-fit: contain; }
-.memory-story { box-sizing: border-box; height: 192px; overflow-y: auto; padding: 20px 18px; color: #70492c; }
-.memory-story:focus-visible { outline-offset: -3px; }
-.memory-story h3 { margin: 0 0 10px; color: var(--dec-red); font: 700 14px/20px 'Advent Inter', sans-serif; }
-.memory-story p { white-space: pre-line; }
+.memory-group-title { margin: 0; padding: 18px 18px 0; color: var(--dec-ink); font: 500 22px/27px 'Advent Inter', sans-serif; overflow-wrap: anywhere; }
+.memory-group-title + :deep(.memory-story) { padding-top: 10px; }
 .memory-actions { margin-top: 24px; }
 </style>

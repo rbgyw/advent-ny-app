@@ -6,6 +6,16 @@ export function isMandatoryCalendarDay(day: number): boolean {
   return (mandatoryCalendarDays as readonly number[]).includes(day)
 }
 
+/** Only a successfully loaded calendar belonging to the current account may confirm 7/7. */
+export function hasCompletedMandatoryCalendarDays(
+  state: { tasks: readonly Pick<CalendarTask, 'position' | 'status' | 'user_id'>[]; currentUserId: string | null; loading: boolean; loadedAt: number; error: string | null },
+  userId: string | undefined | null,
+): boolean {
+  if (!userId || state.currentUserId !== userId || state.loading || state.loadedAt <= 0 || state.error) return false
+  const completed = new Set(state.tasks.filter(task => task.user_id === userId && task.status === 'completed').map(task => task.position))
+  return mandatoryCalendarDays.every(day => completed.has(day))
+}
+
 const campaignFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
 })

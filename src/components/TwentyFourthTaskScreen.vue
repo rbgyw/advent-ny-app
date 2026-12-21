@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import DecemberTaskLayout from './DecemberTaskLayout.vue';
 import DecemberCollection from './DecemberCollection.vue';
 import television from '../assets/dec-24/christmas-movies.png';
-import { collectionImage, collectionRecord, collectionText } from '../utils/collection';
+import { collectionLocalImage, collectionRecord, collectionText } from '../utils/collection';
 import type { DecemberTaskProps, DecemberTaskEvents } from '../types/december';
 
 const props = defineProps<DecemberTaskProps>();
@@ -14,15 +14,14 @@ function parseMovie(value: unknown, source: URL) {
   const item = collectionRecord(value);
   const title = collectionText(item.title);
   const year = item.year;
-  if (!title || typeof year !== 'number' || !Number.isInteger(year) || year < 1000 || year > 9999) {
-    throw new Error('Expected a title and a four-digit year');
-  }
+  if (!title) throw new Error('Expected a film title');
   return {
     title,
-    year,
+    year: typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999 ? year : undefined,
     comment: collectionText(item.comment),
-    image: collectionImage(item.imageUrl, source),
-    alt: collectionText(item.imageAlt),
+    author: collectionText(item.author),
+    image: collectionLocalImage(item.imageUrl, source),
+    alt: collectionText(item.imageAlt) || title,
   };
 }
 
@@ -46,11 +45,13 @@ function markViewed() {
     <DecemberCollection title="Фильмы от коллег" filename="movies.json" empty-message="Киноподборка пока не опубликована."
       :parse-item="parseMovie" @ready="markViewed">
       <template #default="{ item }">
-        <img v-if="item.image && !brokenImages.has(item.image)" class="movie-image" :src="item.image" :alt="item.alt"
-          @error="brokenImages.add(item.image)" />
         <div class="movie-details">
           <h3>{{ item.title }}</h3>
-          <p class="movie-year">{{ item.year }} год</p>
+          <p v-if="item.year" class="movie-year">{{ item.year }} год</p>
+          <p v-if="item.author" class="movie-author">{{ item.author }}</p>
+          <img v-if="item.image && !brokenImages.has(item.image)" class="movie-image" :src="item.image" :alt="item.alt" loading="lazy" decoding="async"
+            @error="brokenImages.add(item.image)" />
+          <p v-else-if="item.image" role="status">Не удалось загрузить постер.</p>
           <template v-if="item.comment">
             <p class="movie-note">Совет коллеги</p>
             <p class="movie-comment">{{ item.comment }}</p>
@@ -70,9 +71,10 @@ function markViewed() {
 
 <style scoped>
 .movie-television { display: block; width: 100%; height: auto; margin-bottom: 26px; }
-.movie-image { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-.movie-details { padding: 18px; color: #70492c; }
-.movie-details h3 { margin: 0 0 6px; color: var(--dec-ink); font: 400 20px/24px 'Advent Inter', sans-serif; }
+.movie-image { display: block; width: auto; max-width: 100%; height: auto; max-height: 580px; margin: 18px auto 0; object-fit: contain; background: var(--dec-paper); border-radius: 12px; }
+.movie-details { min-width: 0; padding: 18px; color: #70492c; overflow-wrap: anywhere; }
+.movie-author { margin: 8px 0; color: var(--dec-red); font-size: 14px; font-weight: 700; white-space: pre-line; }
+.movie-details h3 { margin: 0 0 6px; color: var(--dec-ink); font: 500 22px/27px 'Advent Inter', sans-serif; }
 .movie-year { font-size: 12px; }
 .movie-note { margin-top: 14px; color: var(--dec-red); font-size: 12px; font-weight: 700; }
 .movie-comment { margin-top: 4px; white-space: pre-line; }

@@ -35,15 +35,23 @@ describe('December 22 screen', () => {
     expect(view.get('.video-counter').text()).toBe('Видео 2 из 4');
     expect(view.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('1');
   });
-  it('shows the shared top three, independent of which videos the current user liked', async () => {
+  it('shows only the shared leader, independent of which videos the current user liked', async () => {
     vi.mocked(videoVotingService.loadState).mockResolvedValue({ votes: videos.map((video, index) => ({ videoId: video.id, liked: index === 0 })), ranking, totalVideos: 4, complete: true });
     const view = screen(); await flushPromises();
-    expect(view.get('h1').text()).toBe('Топ-3 роликов');
+    expect(view.get('h1').text()).toBe('Лидер голосования');
     expect(view.get('.video-summary').text()).toBe('Вам понравилось 1 из 4 видео.');
-    expect(view.findAll('.video-rank-title').map(row => row.text())).toEqual(['Поздравление b', 'Поздравление c', 'Поздравление d']);
-    expect(view.findAll('.video-rank-likes').map(row => row.text())).toEqual(['20 ❤', '18 ❤', '12 ❤']);
+    expect(view.findAll('.video-rank-title').map(row => row.text())).toEqual(['Поздравление b']);
+    expect(view.findAll('.video-rank-likes').map(row => row.text())).toEqual(['20 ❤']);
     expect(view.find('video').exists()).toBe(false);
     expect(videoVotingService.vote).not.toHaveBeenCalled();
+  });
+  it('shows just one leader for a tie, using the existing stable video ID order', async () => {
+    const tie = ranking.map(row => ({ ...row, likes: row.videoId === 'b' || row.videoId === 'c' ? 20 : 2 })).reverse();
+    vi.mocked(videoVotingService.loadState).mockResolvedValue({ votes: videos.map(video => ({ videoId: video.id, liked: true })), ranking: tie, totalVideos: 4, complete: true });
+    const view = screen(); await flushPromises();
+    expect(view.findAll('.video-rank-title').map(row => row.text())).toEqual(['Поздравление b']);
+    expect(view.findAll('.video-rank-likes').map(row => row.text())).toEqual(['20 ❤']);
+    view.unmount();
   });
   it('does not invent leaders when all global like counts are zero', async () => {
     vi.mocked(videoVotingService.loadState).mockResolvedValue({ votes: videos.map(video => ({ videoId: video.id, liked: false })), ranking: ranking.map(row => ({ ...row, likes: 0 })), totalVideos: 4, complete: true });

@@ -9,12 +9,13 @@ import PageLayout from '../components/ui/PageLayout.vue';
 import DesignCanvas from '../components/ui/DesignCanvas.vue';
 import MobileCalendarFlurries from '../components/MobileCalendarFlurries.vue';
 import SupportDialog from '../components/SupportDialog.vue';
+import CalendarCompletion from '../components/CalendarCompletion.vue';
 import { computed, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, shallowRef, watch, type VNodeRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCalendarStore } from '../stores/calendar'
-import { shortCalendarDate, canOpenAssignment, calendarWindowLabel, calendarWindowBounds, calendarDesktopWindowBounds, isMandatoryCalendarDay, isPhotoReviewPending } from '../utils/calendar'
+import { shortCalendarDate, canOpenAssignment, calendarWindowLabel, calendarWindowBounds, calendarDesktopWindowBounds, isMandatoryCalendarDay, isPhotoReviewPending, hasCompletedMandatoryCalendarDays } from '../utils/calendar'
 import '../assets/calendar/calendar-fonts.css'
 import completedCircle from '../assets/calendar/451730f3-8fe7-403b-be98-c03b022d0574.svg'
 import completedCheck from '../assets/calendar/e284dc00-d9d6-4583-a830-d4c8f80ee1c9.svg'
@@ -50,6 +51,8 @@ const authStore = useAuthStore()
 const calendarStore = useCalendarStore()
 const waitingForAssignments = computed(() => calendarStore.loading && calendarStore.tasks.length === 0)
 const { user, loading, error } = storeToRefs(authStore)
+const mandatoryComplete = computed(() => !loading.value && hasCompletedMandatoryCalendarDays(calendarStore, user.value?.id))
+const calendarActive = ref(false)
 const { today } = useCampaignClock()
 const menu = ref<HTMLDetailsElement | null>(null)
 const supportDialog = ref<InstanceType<typeof SupportDialog>>()
@@ -136,6 +139,12 @@ function openWindow(day: number) {
     void router.push({ name: 'task', params: { id: day } })
   }
 }
+function focusCalendar() {
+  const availableWindow = '.calendar-window[aria-disabled="false"]:not(:disabled)'
+  const target = scene.value?.querySelector<HTMLButtonElement>(`${availableWindow}.is-today`)
+    ?? scene.value?.querySelector<HTMLButtonElement>(availableWindow)
+  target?.focus()
+}
 async function loadCalendar(userId: string | undefined, force = false) {
   if (!userId) { calendarStore.reset(); return }
   await calendarStore.loadCalendar(userId, force)
@@ -150,6 +159,7 @@ watch(() => user.value?.id, userId => { void track(loadCalendar(userId)) }, { im
 function activate() {
   if (active) return
   active = true
+  calendarActive.value = true
   updateDesktop()
   if (opened) void loadCalendar(user.value?.id)
   opened = true
@@ -159,6 +169,7 @@ function activate() {
 }
 function deactivate() {
   active = false
+  calendarActive.value = false
   if (menu.value) menu.value.open = false
   supportDialog.value?.close()
   document.removeEventListener('visibilitychange', refreshVisibleCalendar)
@@ -176,7 +187,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
 
 <template>
   <PageLayout background-variant="calendar" class="calendar-page" @keydown.esc="closeMenu">
-    <div ref="scene" class="calendar-layout" :class="{ 'calendar-layout-desktop': desktop }">
+    <div ref="scene" class="calendar-layout" :class="{ 'calendar-layout-desktop': desktop, 'has-mandatory-completion': mandatoryComplete && calendarActive }">
       <img v-if="desktop" class="calendar-snowfall" :src="snowfall" alt="" />
       <MobileCalendarFlurries v-else />
       <div v-if="desktop" class="calendar-fullbleed" aria-hidden="true">
@@ -228,6 +239,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
         <AppButton class="calendar-daily" type="button" :disabled="!dailyAssignment || waitingForAssignments" @click="dailyAssignment && openWindow(dailyAssignment.position)">
           <span class="calendar-daily-label">{{ dailyLabel }}</span>
         </AppButton>
+
       </div>
 
       <div class="calendar-building">
@@ -253,6 +265,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
           </div>
         </DesignCanvas>
       </div>
+      <CalendarCompletion :eligible="mandatoryComplete" :active="calendarActive" :owner="user?.id" @focus-calendar="focusCalendar" />
       <div class="calendar-ground-front" aria-hidden="true"><img :src="desktop ? snowFront : mobileGround" alt="" /></div>
     </div>
     <SupportDialog ref="supportDialog" />
@@ -382,6 +395,8 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
   min-height: 100svh;
   overflow: clip;
 }
+/* Reserve a clear row for the mobile badge between the daily action and the roof. */
+.calendar-layout:not(.calendar-layout-desktop).has-mandatory-completion { --copy-bottom: 82px; }
 /* The roof reserves space beneath the copy. The rest of the native canvas extends above it. */
 .calendar-building { position: relative; flex: 1 0 var(--facade-height); }
 .calendar-building .calendar-stage {
