@@ -5,7 +5,7 @@ import { mockBackend } from './fixture';
 const videos = JSON.parse(readFileSync('public/collections/videos.json', 'utf8')) as Array<{ id: string; title: string; videoUrl: string }>;
 
 for (const width of [320, 1440]) {
-  test(`day 22 shows one shared leader and uncropped real videos at ${width}px`, async ({ page }) => {
+  test(`day 22 shows one shared leader and autoplays uncropped real videos at ${width}px`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 900 });
     await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'));
@@ -36,8 +36,13 @@ for (const width of [320, 1440]) {
       await expect(player).toHaveAttribute('src', new RegExp(item.videoUrl + '$'));
       await player.scrollIntoViewIfNeeded();
       await expect.poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth > 0 && el.videoHeight > 0), { timeout: 20_000 }).toBe(true);
-      await page.getByRole('button', { name: `Смотреть: ${item.title}` }).click();
       await expect.poll(() => player.evaluate((el: HTMLVideoElement) => el.currentTime > 0), { timeout: 10_000 }).toBe(true);
+      await expect(player).toHaveAttribute('controls', '');
+      expect(await player.evaluate((el: HTMLVideoElement) => el.loop)).toBe(false);
+      if (await player.evaluate((el: HTMLVideoElement) => el.muted)) {
+        await page.getByRole('button', { name: 'Включить звук' }).click();
+        await expect.poll(() => player.evaluate((el: HTMLVideoElement) => el.muted)).toBe(false);
+      }
       const geometry = await player.evaluate((el: HTMLVideoElement) => {
         const { width, height } = el.getBoundingClientRect();
         const frame = el.parentElement!.getBoundingClientRect();
@@ -51,7 +56,16 @@ for (const width of [320, 1440]) {
       expect(geometry.fillsFrame).toBe(true);
       expect(geometry.objectFit).toBe('contain');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      if (index === 0) await page.screenshot({ path: test.info().outputPath('video-full-frame.png') });
+      if (index === 0) {
+        await page.screenshot({ path: test.info().outputPath('video-full-frame.png') });
+        // Reach the real end of the video without waiting for the whole clip.
+        await player.evaluate((el: HTMLVideoElement) => { el.currentTime = el.duration - 0.3; });
+        await expect.poll(() => player.evaluate((el: HTMLVideoElement) => el.ended), { timeout: 10_000 }).toBe(true);
+        await page.waitForTimeout(500);
+        expect(await player.evaluate((el: HTMLVideoElement) => el.ended && el.paused)).toBe(true);
+        expect(votes).toHaveLength(0);
+        await expect(page.locator('.video-counter')).toHaveText(`Видео 1 из ${videos.length}`);
+      }
       await page.getByRole('button', { name: index % 2 === 0 ? /Понравилось/ : 'Пропустить' }).click();
     }
 
