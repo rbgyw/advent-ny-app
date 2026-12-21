@@ -9,6 +9,7 @@ export async function mockBackend(page: Page, options: { lockedAfter?: number; g
     if ((url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '127.0.0.1') return route.abort();
     return route.continue();
   });
+  await page.route('**/collections/memories.json', route => route.fulfill({ json: [{ entries: [{ name: 'Тестовый автор', text: 'Тестовое воспоминание' }] }] }));
   const calls: string[] = [];
   const responses: Record<number, Record<string, unknown>> = {};
   const completed = new Set<number>(options.completed ? Array.from({ length: 25 }, (_, i) => i + 1) : []);

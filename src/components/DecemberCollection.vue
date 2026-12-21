@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Item">
 import { computed, onMounted, onUnmounted, ref, shallowRef, useId } from 'vue';
+import { shuffledCollection } from '../utils/collection';
 
 import { useScreenReadiness } from '../composables/useScreenReadiness';
 const { track } = useScreenReadiness();
@@ -8,6 +9,7 @@ const props = defineProps<{
   title: string;
   filename: string;
   emptyMessage: string;
+  shuffle?: boolean;
   parseItem: (value: unknown, source: URL) => Item;
 }>();
 const emit = defineEmits<{ ready: [] }>();
@@ -36,7 +38,7 @@ async function load() {
     if (!Array.isArray(data)) throw new Error('Expected an array');
     const parsed = data.map(value => props.parseItem(value, source));
     if (controller.signal.aborted) return;
-    items.value = parsed;
+    items.value = props.shuffle ? shuffledCollection(parsed) : parsed;
     index.value = 0;
     if (parsed.length) emit('ready');
   } catch {

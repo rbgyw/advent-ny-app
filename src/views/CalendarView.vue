@@ -14,7 +14,7 @@ import { storeToRefs } from 'pinia'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCalendarStore } from '../stores/calendar'
-import { shortCalendarDate, canOpenAssignment, calendarWindowLabel, calendarWindowBounds, calendarDesktopWindowBounds, isMandatoryCalendarDay, isPhotoReviewPending } from '../utils/calendar'
+import { shortCalendarDate, canOpenAssignment, calendarWindowLabel, calendarWindowBounds, calendarDesktopWindowBounds, isMandatoryCalendarDay, isPhotoReviewPending, hasCompletedMandatoryCalendarDays } from '../utils/calendar'
 import '../assets/calendar/calendar-fonts.css'
 import completedCircle from '../assets/calendar/451730f3-8fe7-403b-be98-c03b022d0574.svg'
 import completedCheck from '../assets/calendar/e284dc00-d9d6-4583-a830-d4c8f80ee1c9.svg'
@@ -50,6 +50,7 @@ const authStore = useAuthStore()
 const calendarStore = useCalendarStore()
 const waitingForAssignments = computed(() => calendarStore.loading && calendarStore.tasks.length === 0)
 const { user, loading, error } = storeToRefs(authStore)
+const mandatoryComplete = computed(() => !loading.value && hasCompletedMandatoryCalendarDays(calendarStore, user.value?.id))
 const { today } = useCampaignClock()
 const menu = ref<HTMLDetailsElement | null>(null)
 const supportDialog = ref<InstanceType<typeof SupportDialog>>()
@@ -228,6 +229,7 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
         <AppButton class="calendar-daily" type="button" :disabled="!dailyAssignment || waitingForAssignments" @click="dailyAssignment && openWindow(dailyAssignment.position)">
           <span class="calendar-daily-label">{{ dailyLabel }}</span>
         </AppButton>
+        <p v-if="mandatoryComplete" class="calendar-mandatory-complete" role="status"><strong>7 из 7</strong> · Все обязательные задания выполнены</p>
       </div>
 
       <div class="calendar-building">
@@ -338,6 +340,8 @@ onBeforeUnmount(() => { titleLoad.abort(); deactivate() })
   color: #68381f;
   font: 700 clamp(10px, 1.6cqw, 12px)/1.35 var(--font-ui);
 }
+.calendar-mandatory-complete { box-sizing: border-box; max-width: min(100%, 360px); margin: 8px 0 0; padding: 8px 14px; border: 1px solid #dfbc7f; border-radius: 14px; background: #fff4dd; color: #68381f; font: 500 13px/1.4 var(--font-ui); overflow-wrap: anywhere; }
+.calendar-mandatory-complete strong { font-weight: 700; }
 .calendar-daily:hover:not(:disabled) .calendar-daily-label { background: #fffaed; }
 .calendar-daily:disabled { cursor: default; }
 .calendar-menu summary::-webkit-details-marker { display:none; }

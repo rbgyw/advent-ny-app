@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import DecemberTaskLayout from './DecemberTaskLayout.vue';
 import DecemberCollection from './DecemberCollection.vue';
-import { collectionImage, collectionRecord, collectionText } from '../utils/collection';
+import { collectionImage, collectionLinks, collectionRecord, collectionText } from '../utils/collection';
 import type { DecemberTaskProps, DecemberTaskEvents } from '../types/december';
 
 const props = defineProps<DecemberTaskProps>();
@@ -11,9 +11,21 @@ const brokenImages = ref(new Set<string>());
 
 function parseMemory(value: unknown, source: URL) {
   const item = collectionRecord(value);
-  const photo = collectionImage(item.photoUrl, source);
-  if (!photo) throw new Error('Expected a designed memory card image');
-  return { photo, alt: collectionText(item.photoAlt) || 'Воспоминание сотрудника ГЕРОФАРМ' };
+  const entries = Array.isArray(item.entries) ? item.entries.map(collectionRecord) : [item];
+  if (!entries.length) throw new Error('Expected at least one memory');
+  return {
+    title: collectionText(item.title),
+    entries: entries.map(entry => {
+      const photo = collectionImage(entry.photoUrl, source);
+      const photos = [...(photo ? [photo] : []), ...collectionLinks(entry.photos, source)];
+      const links = collectionLinks(entry.photoLinks, source);
+      const name = collectionText(entry.name);
+      const role = collectionText(entry.role);
+      const text = collectionText(entry.text);
+      if (!name && !text && !photos.length && !links.length) throw new Error('Expected memory content');
+      return { name, role, text, photos, links, alt: collectionText(entry.photoAlt) || 'Воспоминание сотрудника ГЕРОФАРМ' };
+    }),
+  };
 }
 
 function markViewed() {
@@ -32,13 +44,25 @@ function markViewed() {
             <p>Сегодня они собраны в карточках. Листайте и узнавайте, что происходило в разных командах и какие события стали важными для ваших коллег.</p>
     </div>
     <DecemberCollection title="Истории коллег" filename="memories.json" empty-message="Истории коллег пока не опубликованы."
-      :parse-item="parseMemory" @ready="markViewed">
+      :parse-item="parseMemory" shuffle @ready="markViewed">
       <template #default="{ item }">
-        <div class="memory-photo">
-          <img v-if="item.photo && !brokenImages.has(item.photo)" :src="item.photo" :alt="item.alt"
-            @error="brokenImages.add(item.photo)" />
-          <p v-else>Место для фотографии</p>
-        </div>
+        <h3 v-if="item.title" class="memory-group-title">{{ item.title }}</h3>
+        <section v-for="(entry, entryIndex) in item.entries" :key="entryIndex" class="memory-entry">
+          <div v-if="entry.photos.length" class="memory-photos">
+            <template v-for="(photo, photoIndex) in entry.photos" :key="photoIndex">
+              <img v-if="!brokenImages.has(photo)" class="memory-photo" :src="photo" :alt="entry.alt" loading="lazy"
+                @error="brokenImages.add(photo)" />
+              <p v-else class="memory-story" role="status">Не удалось загрузить фотографию.</p>
+            </template>
+          </div>
+          <div class="memory-story">
+            <h4 v-if="entry.name">{{ entry.name }}</h4>
+            <p v-if="entry.role" class="memory-role">{{ entry.role }}</p>
+            <p v-if="entry.text">{{ entry.text }}</p>
+            <a v-for="(link, linkIndex) in entry.links" :key="linkIndex" class="memory-link"
+              :href="link" target="_blank" rel="noopener noreferrer">Открыть фотографию{{ entry.links.length > 1 ? ' ' + (linkIndex + 1) : '' }}</a>
+          </div>
+        </section>
 
       </template>
     </DecemberCollection>
@@ -53,23 +77,14 @@ function markViewed() {
 </template>
 
 <style scoped>
-.memory-photo {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-height: 180px;
-  overflow: hidden;
-  background: url('../assets/dec-23/photo-placeholder.svg') center / cover no-repeat,
-    linear-gradient(150deg, #7b210e, #a7280b 55%, #d25820);
-  color: #ffe6bc;
-  font-weight: 700;
-  text-align: center;
-}
-.memory-photo img { display: block; width: 100%; height: auto; object-fit: contain; }
-.memory-story { box-sizing: border-box; height: 192px; overflow-y: auto; padding: 20px 18px; color: #70492c; }
-.memory-story:focus-visible { outline-offset: -3px; }
-.memory-story h3 { margin: 0 0 10px; color: var(--dec-red); font: 700 14px/20px 'Advent Inter', sans-serif; }
-.memory-story p { white-space: pre-line; }
+.memory-group-title { margin: 0; padding: 18px 18px 0; color: var(--dec-red); font: 700 18px/1.4 'Advent Inter', sans-serif; overflow-wrap: anywhere; }
+.memory-entry + .memory-entry { border-top: 1px solid var(--dec-border); }
+.memory-photos { display: grid; min-width: 0; gap: 8px; }
+.memory-photo { display: block; width: 100%; max-height: 580px; height: auto; object-fit: contain; background: var(--dec-paper); }
+.memory-story { min-width: 0; padding: 18px; color: #70492c; overflow-wrap: anywhere; }
+.memory-story h4 { margin: 0 0 6px; color: var(--dec-red); font: 700 14px/20px 'Advent Inter', sans-serif; }
+.memory-story p { margin: 6px 0; white-space: pre-line; }
+.memory-role { font-size: 12px; }
+.memory-link { display: block; margin-top: 10px; color: var(--dec-red); text-decoration: underline; }
 .memory-actions { margin-top: 24px; }
 </style>

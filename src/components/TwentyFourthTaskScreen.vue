@@ -14,15 +14,15 @@ function parseMovie(value: unknown, source: URL) {
   const item = collectionRecord(value);
   const title = collectionText(item.title);
   const year = item.year;
-  if (!title || typeof year !== 'number' || !Number.isInteger(year) || year < 1000 || year > 9999) {
-    throw new Error('Expected a title and a four-digit year');
-  }
+  if (!title) throw new Error('Expected a film title');
   return {
     title,
-    year,
+    year: typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999 ? year : undefined,
     comment: collectionText(item.comment),
+    author: collectionText(item.author),
     image: collectionImage(item.imageUrl, source),
-    alt: collectionText(item.imageAlt),
+    source: collectionImage(item.sourceUrl, source),
+    alt: collectionText(item.imageAlt) || title,
   };
 }
 
@@ -46,11 +46,13 @@ function markViewed() {
     <DecemberCollection title="Фильмы от коллег" filename="movies.json" empty-message="Киноподборка пока не опубликована."
       :parse-item="parseMovie" @ready="markViewed">
       <template #default="{ item }">
-        <img v-if="item.image && !brokenImages.has(item.image)" class="movie-image" :src="item.image" :alt="item.alt"
+        <img v-if="item.image && !brokenImages.has(item.image)" class="movie-image" :src="item.image" :alt="item.alt" loading="lazy"
           @error="brokenImages.add(item.image)" />
         <div class="movie-details">
           <h3>{{ item.title }}</h3>
-          <p class="movie-year">{{ item.year }} год</p>
+          <p v-if="item.year" class="movie-year">{{ item.year }} год</p>
+          <p v-if="item.author" class="movie-author">{{ item.author }}</p>
+          <a v-if="item.source" class="movie-source" :href="item.source" target="_blank" rel="noopener noreferrer">Открыть постер</a>
           <template v-if="item.comment">
             <p class="movie-note">Совет коллеги</p>
             <p class="movie-comment">{{ item.comment }}</p>
@@ -70,8 +72,10 @@ function markViewed() {
 
 <style scoped>
 .movie-television { display: block; width: 100%; height: auto; margin-bottom: 26px; }
-.movie-image { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-.movie-details { padding: 18px; color: #70492c; }
+.movie-image { display: block; width: 100%; height: auto; max-height: 580px; object-fit: contain; background: var(--dec-paper); }
+.movie-details { min-width: 0; padding: 18px; color: #70492c; overflow-wrap: anywhere; }
+.movie-author { margin: 8px 0; font-size: 12px; white-space: pre-line; }
+.movie-source { display: inline-block; margin-top: 8px; color: var(--dec-red); text-decoration: underline; }
 .movie-details h3 { margin: 0 0 6px; color: var(--dec-ink); font: 400 20px/24px 'Advent Inter', sans-serif; }
 .movie-year { font-size: 12px; }
 .movie-note { margin-top: 14px; color: var(--dec-red); font-size: 12px; font-weight: 700; }
