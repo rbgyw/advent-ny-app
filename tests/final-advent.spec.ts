@@ -184,3 +184,21 @@ test('collections keep the original unlocking dates', async ({page}) => {
   }
   expect(backend.calls.some(path => path.endsWith('/save_task_progress'))).toBe(false);
 });
+
+test('7/7 appears on calendar return after the last mandatory answer is actually saved', async ({page}) => {
+  const backend = await mockBackend(page);
+  for (const day of mandatoryCalendarDays) if (day !== 14) backend.completed.add(taskIdAtPosition(day));
+  await page.goto('/calendar');
+  await expect(page.locator('.calendar-window').first()).toBeEnabled();
+  await expect(page.locator('.calendar-mandatory-complete')).toHaveCount(0);
+  await page.getByRole('button',{name:/^День 14\./}).click();
+  for (const guess of ['ГЕРО', 'процесс', 'технолог', 'лидер', 'актив']) {
+    await page.getByLabel('Ваш ответ', { exact: true }).fill(guess);
+    await page.getByRole('button', { name: 'Вставить слово', exact: true }).click();
+  }
+  await expect.poll(() => backend.completed.has(taskIdAtPosition(14))).toBe(true);
+  await page.getByRole('dialog').getByRole('button',{name:'К календарю',exact:true}).click();
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(page.locator('.calendar-completion-dialog')).toBeVisible();
+  expect(backend.calls.filter(path => path.endsWith('/prepare_advent_calendar'))).toHaveLength(1);
+});
