@@ -8,7 +8,7 @@ import { classifyAuthError, OTP_COOLDOWN_MS, uncertainOtpMessage, type AuthMode 
 import { getAuthEmailError } from '../utils/email-policy';
 import { OTP_CONTEXT_TTL_MS, restoreOtpContext, saveOtpContext } from './otp-context';
 
-type FormOperation = AuthMode | 'resend' | 'verify' | 'logout';
+type FormOperation = AuthMode | 'resend' | 'verify' | 'logout' | 'password';
 type SessionTracker = { promise?: Promise<void>; revision: number; subscribed: boolean };
 const sessions = new WeakMap<object, SessionTracker>();
 const SESSION_RESTORE_WAIT_MS = 12_000;
@@ -25,6 +25,8 @@ export const useAuthStore = defineStore('auth', {
       otpError: otp.pending?.screen === 'form' && otp.pending.result === 'uncertain'
         ? uncertainOtpMessage : null as string | null,
       operation: null as FormOperation | null,
+      passwordError: null as string | null,
+      passwordLimitUntil: 0,
       otp,
       registrationDraft: {
         email: otp.pending?.mode === 'register' ? otp.pending.email : '',
@@ -251,6 +253,43 @@ export const useAuthStore = defineStore('auth', {
         }
         if (this.otp.pending === attempt) this.otpError = failure.message;
         return { success: false, invalidCode: this.otp.pending === attempt && failure.category === 'invalid_code' };
+      } finally {
+        request.finish();
+        this.operation = null;
+      }
+    },
+
+    async loginWithPassword(input: string, password: string) {
+      if (this.operation || this.isAuthenticated || this.passwordLimitUntil > Date.now()) return false;
+      const email = input.trim().toLowerCase();
+      this.passwordError = getAuthEmailError(email);
+      if (this.passwordError) return false;
+      if (!password) {
+        this.passwordError = 'Введите пароль.';
+        return false;
+      }
+
+      this.operation = 'password';
+      const request = observeAuthResponse('/token?grant_type=password');
+      const report = startAuthDiagnostic('password', 'password', 'signing_in');
+      try {
+        const { data, error } = await authService.loginWithPassword(email, password);
+        if (error) throw error;
+        if (!data.session) throw new Error('Missing password session');
+        const tracker = sessions.get(this);
+        if (tracker) tracker.revision++;
+        this.setSessionUser(data.session.user);
+        this.sessionUnavailable = false;
+        this.passwordError = this.sessionError;
+        return this.isAuthenticated;
+      } catch (error) {
+        const failure = classifyAuthError(error, 'password', request.response);
+        report(failure, request.response);
+        if (failure.category === 'rate_limit') {
+          this.passwordLimitUntil = Date.now() + (failure.retryAfterMs ?? 60_000);
+        }
+        this.passwordError = failure.message ?? 'Не удалось войти. Попробуйте ещё раз.';
+        return false;
       } finally {
         request.finish();
         this.operation = null;

@@ -41,6 +41,12 @@ const router = createRouter({
       },
     },
     {
+      path: '/auth/password',
+      name: 'auth-password',
+      component: () => import('../views/PasswordAuthView.vue'),
+      meta: { requiresGuest: true },
+    },
+    {
       path: '/calendar',
       name: 'calendar',
       component: CalendarView,

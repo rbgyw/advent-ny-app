@@ -1,4 +1,5 @@
 type AuthEndpoint = '/otp' | '/verify' | '/user' | '/token' | '/logout';
+type AuthObservationKey = AuthEndpoint | '/token?grant_type=password';
 
 export interface AuthResponseInfo {
   status?: number;
@@ -9,9 +10,9 @@ export interface AuthResponseInfo {
 
 const AUTH_TIMEOUT_MS = 15_000;
 const endpoints = new Set<string>(['/otp', '/verify', '/user', '/token', '/logout']);
-const observers = new Map<AuthEndpoint, Set<AuthResponseInfo>>();
+const observers = new Map<AuthObservationKey, Set<AuthResponseInfo>>();
 
-export function observeAuthResponse(endpoint: AuthEndpoint) {
+export function observeAuthResponse(endpoint: AuthObservationKey) {
   const response: AuthResponseInfo = {};
   const active = observers.get(endpoint) ?? new Set<AuthResponseInfo>();
   active.add(response);
@@ -50,7 +51,9 @@ export function createAuthFetch(supabaseUrl: string): typeof fetch {
       return globalThis.fetch(input, init);
     }
 
-    const active = observers.get(endpoint);
+    const key: AuthObservationKey = endpoint === '/token' && url.searchParams.get('grant_type') === 'password'
+      ? '/token?grant_type=password' : endpoint;
+    const active = observers.get(key);
     const observation = active?.size === 1 ? active.values().next().value : undefined;
     const upstream = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     const controller = new AbortController();

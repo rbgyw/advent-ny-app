@@ -45,6 +45,7 @@
             <AppButton v-if="pending" class="auth-enter-code" type="button" @click="authStore.openOtp()">Уже получили код? Ввести код</AppButton>
           </fieldset>
         </form>
+        <RouterLink v-if="!busy" class="auth-enter-code" :to="{ name: 'auth-password', query: { redirect: route.query.redirect } }">Войти по паролю</RouterLink>
       </section>
       <AppButton class="auth-login" type="button" :disabled="busy" @click="switchMode('register')">Нет аккаунта? Зарегистрироваться</AppButton>
     </div>
@@ -152,3 +153,6 @@ function handleRegistration(data: RegistrationFormData) {
 </script>
 
 <style scoped src="../assets/auth-form.css"></style>
+<style scoped>
+a.auth-enter-code { width: fit-content; box-sizing: border-box; display: grid; place-items: center; text-align: center; }
+</style>

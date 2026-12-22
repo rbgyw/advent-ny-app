@@ -33,6 +33,10 @@ export const authService = {
     });
   },
 
+  async loginWithPassword(email: string, password: string) {
+    return supabase.auth.signInWithPassword({ email: requireAuthEmail(email), password });
+  },
+
   async logout() {
     return supabase.auth.signOut();
   },
