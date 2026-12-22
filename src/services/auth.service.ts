@@ -55,7 +55,7 @@ export const authService = {
     return { ...result, proof };
   },
 
-  async updateRecoveryPassword(proof: RecoveryProof, password: string) {
+  async updateRecoveryPassword(proof: RecoveryProof, password: string, retryAfterUncertain = false) {
     if (!verifiedRecoveryProofs.has(proof)) throw new RecoverySessionChangedError();
     // The verified recovery session must still be the current one. The fetch
     // guard also checks the actual PUT's bearer, closing the check/use gap.
@@ -65,6 +65,19 @@ export const authService = {
       throw new RecoverySessionChangedError();
     }
     const result = await withRecoverySession(proof.accessToken, () => supabase.auth.updateUser({ password }));
+    // The Auth server explicitly compares the submitted candidate against
+    // the account's current password before returning 422 same_password.
+    // Accept this as confirmation only on an explicit retry after an
+    // uncertain save, with the same candidate and still-bound session.
+    if (retryAfterUncertain && result.error?.code === 'same_password' && result.error.status === 422) {
+      const { data: { session: current }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !current || current.user.id !== proof.userId || current.access_token !== proof.accessToken ||
+          !verifiedRecoveryProofs.has(proof)) {
+        throw new RecoverySessionChangedError();
+      }
+      verifiedRecoveryProofs.delete(proof);
+      return { data: { user: current.user }, error: null };
+    }
     if (!result.error) verifiedRecoveryProofs.delete(proof);
     return result;
   },

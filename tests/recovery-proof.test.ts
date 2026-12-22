@@ -47,4 +47,28 @@ describe('native recovery APIs', () => {
     await authService.updateRecoveryPassword(proof!, password);
     expect(sdk.updateUser.mock.calls).toEqual([[{ password }], [{ password }]]);
   });
+  it('recognizes the exact same_password response on an explicit uncertain retry and consumes proof', async () => {
+    const { proof } = await authService.verifyRecovery('valid');
+    sdk.updateUser.mockRejectedValueOnce(new Error('Network failed'));
+    await expect(authService.updateRecoveryPassword(proof!, password)).rejects.toThrow('Network failed');
+    sdk.updateUser.mockResolvedValueOnce({ data: { user: null }, error: { code: 'same_password', status: 422 } });
+    expect(await authService.updateRecoveryPassword(proof!, password, true)).toEqual({ data: { user }, error: null });
+    expect(sdk.updateUser.mock.calls).toEqual([[{ password }], [{ password }]]);
+    await expect(authService.updateRecoveryPassword(proof!, password, true)).rejects.toBeInstanceOf(RecoverySessionChangedError);
+  });
+  it('does not accept same_password on the initial attempt or another error status', async () => {
+    const { proof } = await authService.verifyRecovery('valid');
+    for (const [status, retry] of [[422, false], [400, true]] as const) {
+      const error = { code: 'same_password', status };
+      sdk.updateUser.mockResolvedValueOnce({ data: { user: null }, error });
+      expect(await authService.updateRecoveryPassword(proof!, password, retry)).toEqual({ data: { user: null }, error });
+    }
+  });
+  it('rejects same_password confirmation if the session changes after the response', async () => {
+    const { proof } = await authService.verifyRecovery('valid');
+    sdk.updateUser.mockResolvedValueOnce({ data: { user: null }, error: { code: 'same_password', status: 422 } });
+    sdk.getSession.mockResolvedValueOnce({ data: { session }, error: null })
+      .mockResolvedValueOnce({ data: { session: { ...session, access_token: 'changed' } }, error: null });
+    await expect(authService.updateRecoveryPassword(proof!, password, true)).rejects.toBeInstanceOf(RecoverySessionChangedError);
+  });
 });

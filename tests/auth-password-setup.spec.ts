@@ -234,6 +234,60 @@ test('failed save keeps the exact password candidate for an explicit retry and n
   await expect(page.getByRole('status')).toContainText('Выделите его и скопируйте вручную');
 });
 
+test('lost recovery save response followed by same_password confirms the already saved candidate', async ({ page }) => {
+  const mocks = await setupMocks(page);
+  let stored = '';
+  let attempts = 0;
+  const logs: string[] = [];
+  page.on('console', message => logs.push(message.text()));
+  await page.route(`${base}/user`, async route => {
+    if (route.request().method() !== 'PUT') return route.fulfill({ json: mocks.backend.user });
+    expect(route.request().headers().authorization).toBe('Bearer ' + recoveredAccess);
+    const submitted = route.request().postDataJSON().password;
+    attempts++;
+    if (attempts === 1) {
+      stored = submitted; // backend committed, but the HTTP response is lost
+      return route.abort('failed');
+    }
+    expect(submitted).toBe(stored);
+    return route.fulfill({ status: 422, json: { code: 'same_password', message: 'New password should be different from the old password.' } });
+  });
+  await page.route(`${base}/token?grant_type=password`, async route => {
+    const body = route.request().postDataJSON();
+    return route.fulfill(body.email === email && body.password === stored
+      ? { json: mocks.session } : { status: 400, json: { error_code: 'invalid_credentials' } });
+  });
+  await page.goto(url);
+  await confirm(page).click();
+  await create(page).click();
+  await expect(page.getByRole('alert')).toContainText('Не удалось подтвердить сохранение');
+  expect(attempts).toBe(1);
+  await expect(passwordOutput(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Повторить сохранение' }).click();
+  await expect(passwordOutput(page)).toHaveText(stored);
+  expect(attempts).toBe(2);
+  await assertNoSecrets(page, stored);
+  await page.getByRole('button', { name: 'Перейти в календарь' }).click();
+  await expect(page).toHaveURL('/calendar');
+  await logout(page);
+  await loginByPassword(page, stored);
+  expect(attempts).toBe(2);
+  expect(logs.join('\n')).not.toContain(stored);
+});
+
+test('a first save rejected with same_password requires a new recovery link', async ({ page }) => {
+  const mocks = await setupMocks(page);
+  await page.route(`${base}/user`, route => route.request().method() === 'PUT'
+    ? route.fulfill({ status: 422, json: { code: 'same_password' } })
+    : route.fulfill({ json: mocks.backend.user }));
+  await page.goto(url);
+  await confirm(page).click();
+  await create(page).click();
+  await expect(page.getByRole('alert')).toContainText('Запросите новую ссылку');
+  await expect(passwordOutput(page)).toHaveCount(0);
+  await expect(create(page)).toHaveCount(0);
+});
+
 test('session replacement is disclosed before verification; switched session cannot change password', async ({ page }) => {
   const mocks = await setupMocks(page, true);
   await page.goto(url);

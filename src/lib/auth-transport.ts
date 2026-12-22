@@ -9,6 +9,7 @@ export interface AuthResponseInfo {
 }
 
 const AUTH_TIMEOUT_MS = 15_000;
+const RECOVERY_SAVE_TIMEOUT_MS = 45_000;
 const endpoints = new Set<string>(['/recover', '/otp', '/verify', '/user', '/token', '/logout']);
 const observers = new Map<AuthObservationKey, Set<AuthResponseInfo>>();
 
@@ -85,7 +86,7 @@ export function createAuthFetch(supabaseUrl: string): typeof fetch {
     const timer = setTimeout(() => {
       timedOut = true;
       cancel();
-    }, AUTH_TIMEOUT_MS);
+    }, key === '/user:recovery' ? RECOVERY_SAVE_TIMEOUT_MS : AUTH_TIMEOUT_MS);
 
     try {
       const response = await globalThis.fetch(input, { ...init, signal: controller.signal });

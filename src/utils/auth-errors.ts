@@ -12,7 +12,7 @@ const knownCodes = [
   'hook_timeout', 'hook_timeout_after_retry', 'unexpected_failure', 'refresh_token_not_found',
   'refresh_token_already_used', 'session_not_found', 'session_expired', 'bad_jwt', 'user_not_found',
   'email_address_invalid', 'email_address_not_authorized', 'signup_disabled', 'email_provider_disabled',
-  'validation_failed', 'hook_payload_invalid_content_type', 'hook_payload_over_size_limit',
+  'validation_failed', 'same_password', 'hook_payload_invalid_content_type', 'hook_payload_over_size_limit',
 ] as const;
 type KnownCode = typeof knownCodes[number];
 export type AuthErrorCategory =

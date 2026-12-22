@@ -101,6 +101,29 @@ describe('recovery transport', () => {
     await call('later');
     expect(network).toHaveBeenCalledTimes(2);
   });
+  it('allows a slow verified password PUT to finish after the normal 15 second timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(new Response('{}', { status: 200 })), 20_000);
+          init?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('aborted', 'AbortError'));
+          }, { once: true });
+        })));
+      const authFetch = createAuthFetch(url);
+      const recovery = withRecoverySession('confirmed', () => authFetch(url + '/auth/v1/user', {
+        method: 'PUT', headers: { Authorization: 'Bearer confirmed' },
+      }));
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await recovery).status).toBe(200);
+      const ordinary = authFetch(url + '/auth/v1/otp', { method: 'POST' });
+      const rejection = expect(ordinary).rejects.toMatchObject({ name: 'AbortError' });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await rejection;
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
   it('keeps recovery and OTP verification observations separate', async () => {
     vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) =>
       new Response('{}', { status: JSON.parse(init.body as string).type === 'recovery' ? 429 : 200 })));

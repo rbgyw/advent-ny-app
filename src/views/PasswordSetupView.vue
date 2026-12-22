@@ -60,6 +60,7 @@ const authStore = useAuthStore();
 let tokenHash = takeRecoveryHash();
 let proof: RecoveryProof | undefined;
 let candidate = '';
+let saveWasUncertain = false;
 let disposed = false;
 const stage = ref<'link' | 'verified' | 'done' | 'invalid'>(tokenHash ? 'link' : 'invalid');
 const accountEmail = ref('');
@@ -76,6 +77,7 @@ function clearSecrets() {
   tokenHash = '';
   proof = undefined;
   candidate = '';
+  saveWasUncertain = false;
   visiblePassword.value = '';
   copyMessage.value = '';
 }
@@ -155,7 +157,7 @@ async function createPassword() {
   const report = startAuthDiagnostic('recovery_save', 'password', 'saving');
   error.value = '';
   try {
-    const { data, error: saveError } = await authService.updateRecoveryPassword(expected, password);
+    const { data, error: saveError } = await authService.updateRecoveryPassword(expected, password, saveWasUncertain);
     if (saveError) throw saveError;
     if (!data.user || data.user.id !== expected.userId || proof !== expected || authStore.user?.id !== expected.userId) {
       throw new RecoverySessionChangedError();
@@ -168,9 +170,20 @@ async function createPassword() {
     if (disposed) return;
     const info = classifyAuthError(failure, 'recovery_save', observation.response);
     report(info, observation.response);
+    // Only the same candidate may be retried after a response was lost.
+    // A later native same_password response then proves it is current.
+    if (observation.response.failure || observation.response.status === 200 ||
+        observation.response.status === 408 ||
+        (observation.response.status !== undefined && observation.response.status >= 500)) {
+      saveWasUncertain = true;
+    }
     if (failure instanceof RecoverySessionChangedError || info.category === 'invalid_session' || info.category === 'no_session' || observation.response.status === 401) {
       invalidate();
       error.value = 'Сеанс изменился или завершился. Запросите новую ссылку.';
+    } else if (info.code === 'same_password' && observation.response.status === 422) {
+      // A definitive first-attempt collision is not a newly created password.
+      invalidate();
+      error.value = 'Запросите новую ссылку для создания другого пароля.';
     } else if (info.category === 'rate_limit') {
       limitUntil.value = Date.now() + Math.max(60_000, info.retryAfterMs ?? 0);
       error.value = 'Слишком много попыток. Подождите перед повторным сохранением.';
