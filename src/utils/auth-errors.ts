@@ -1,7 +1,7 @@
 import type { AuthResponseInfo } from '../lib/auth-transport';
 import { AuthEmailValidationError } from './email-policy';
 
-export type AuthOperation = 'register' | 'login' | 'resend' | 'verify' | 'restore' | 'logout' | 'password';
+export type AuthOperation = 'register' | 'login' | 'resend' | 'verify' | 'restore' | 'logout' | 'password' | 'recover' | 'recovery_verify' | 'recovery_save';
 export type AuthMode = 'register' | 'login';
 
 export const uncertainOtpMessage = 'Не удалось подтвердить отправку кода. Проверьте электронную почту. Если письмо уже пришло, вы можете ввести полученный код';
@@ -94,7 +94,9 @@ export function classifyAuthError(
         : 'Не удалось отправить код для входа. Проверьте адрес. Если вы впервые участвуете, откройте регистрацию.';
     return result('otp_unavailable', text);
   }
-  if (code === 'hook_timeout' || code === 'hook_timeout_after_retry' || /failed to reach hook within maximum time/i.test(message)) {
+  if (code === 'hook_timeout' || code === 'hook_timeout_after_retry' ||
+      ((operation === 'recover' || operation === 'recovery_verify' || operation === 'recovery_save') &&
+       (code === 'hook_payload_invalid_content_type' || code === 'hook_payload_over_size_limit')) || /failed to reach hook within maximum time/i.test(message)) {
     return result('hook', 'Сервис авторизации временно недоступен. Попробуйте немного позже.');
   }
   if ((status !== undefined && status >= 500) || code === 'unexpected_failure') {
@@ -124,6 +126,9 @@ export function classifyAuthError(
     verify: 'Не удалось подтвердить вход. Попробуйте ещё раз или запросите новый код.',
     restore: 'Не удалось восстановить сеанс. Попробуйте войти снова.',
     logout: 'Не удалось выйти. Попробуйте ещё раз.',
+    recover: 'Не удалось подтвердить отправку ссылки.',
+    recovery_verify: 'Не удалось подтвердить ссылку.',
+    recovery_save: 'Не удалось подтвердить установку пароля.',
     password: 'Не удалось войти. Попробуйте ещё раз.',
   };
   return result('unknown', fallback[operation]);

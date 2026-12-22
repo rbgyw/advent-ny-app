@@ -18,8 +18,10 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1280, height: 900 
     let calls = 0;
     await page.route(/\/auth\/v1\/(otp|verify|token)(?:\?|$)/, async route => { calls++; await route.abort(); });
     await page.goto('/auth');
+    await page.getByLabel('Корпоративная почта', { exact: true }).fill(email);
     await page.getByRole('link', { name: 'Войти по паролю' }).click();
     await expect(page).toHaveURL('/auth/password');
+    await expect(page.getByLabel('Корпоративная почта', { exact: true })).toHaveValue(email);
     await fillPassword(page);
     const field = page.getByLabel('Пароль', { exact: true });
     await page.getByRole('button', { name: 'Показать пароль' }).click();
@@ -29,6 +31,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1280, height: 900 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     await page.getByRole('link', { name: 'Войти по коду из письма' }).click();
     await expect(page).toHaveURL('/auth');
+    await expect(page.getByLabel('Корпоративная почта', { exact: true })).toHaveValue(email);
     await page.getByRole('link', { name: 'Войти по паролю' }).click();
     await expect(field).toHaveValue('');
     expect(calls).toBe(0);
@@ -36,7 +39,9 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1280, height: 900 
 }
 
 test('password → reload → logout → OTP → logout → same password, with the same mocked account and progress', async ({ page }) => {
-  const backend = await mockBackend(page, { authenticated: false, completed: true });
+  const backend = await mockBackend(page, { authenticated: false });
+  backend.completed.add(1);
+  backend.completed.add(4);
   const session = { access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600, token_type: 'bearer', user: backend.user };
   const methods: string[] = [];
   const loginBodies: unknown[] = [];
@@ -66,7 +71,7 @@ test('password → reload → logout → OTP → logout → same password, with 
     await expect.poll(() => markers.count()).toBeGreaterThan(0);
     completedCount ??= await markers.count();
     await expect(markers).toHaveCount(completedCount);
-    expect(backend.completed.size).toBe(25);
+    expect(backend.completed.size).toBe(2);
   };
   const logout = async () => {
     await page.locator('summary[aria-label="Открыть меню"]').click();

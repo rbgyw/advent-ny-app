@@ -8,10 +8,18 @@ import { classifyAuthError, OTP_COOLDOWN_MS, uncertainOtpMessage, type AuthMode 
 import { getAuthEmailError } from '../utils/email-policy';
 import { OTP_CONTEXT_TTL_MS, restoreOtpContext, saveOtpContext } from './otp-context';
 
-type FormOperation = AuthMode | 'resend' | 'verify' | 'logout' | 'password';
+type FormOperation = AuthMode | 'resend' | 'verify' | 'logout' | 'password' | 'recover' | 'recovery_verify' | 'recovery_save';
 type SessionTracker = { promise?: Promise<void>; revision: number; subscribed: boolean };
 const sessions = new WeakMap<object, SessionTracker>();
 const SESSION_RESTORE_WAIT_MS = 12_000;
+
+const recoveryKey = 'advent.recovery-until';
+function readRecoveryDeadline() {
+  try {
+    const until = Number(sessionStorage.getItem(recoveryKey));
+    return Number.isFinite(until) && until > Date.now() ? until : 0;
+  } catch { return 0; }
+}
 
 export const useAuthStore = defineStore('auth', {
   state: () => {
@@ -27,6 +35,8 @@ export const useAuthStore = defineStore('auth', {
       operation: null as FormOperation | null,
       passwordError: null as string | null,
       passwordLimitUntil: 0,
+      emailDraft: otp.pending?.mode === 'login' ? otp.pending.email : '',
+      recoveryLimitUntil: readRecoveryDeadline(),
       otp,
       registrationDraft: {
         email: otp.pending?.mode === 'register' ? otp.pending.email : '',
@@ -259,6 +269,42 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
+    async requestPassword() {
+      if (this.operation || Date.now() < this.recoveryLimitUntil) return;
+      const email = this.emailDraft.trim().toLowerCase();
+      const error = getAuthEmailError(email);
+      if (error) return { error };
+
+      const limit = (ms = 0) => {
+        this.recoveryLimitUntil = Date.now() + Math.max(60_000, ms);
+        try { sessionStorage.setItem(recoveryKey, String(this.recoveryLimitUntil)); }
+        catch { /* The in-memory deadline still applies. */ }
+      };
+      this.operation = 'recover';
+      limit();
+      const request = observeAuthResponse('/recover');
+      const report = startAuthDiagnostic('recover', 'password', 'sending');
+      try {
+        const { error } = await authService.requestPassword(email);
+        if (error) throw error;
+        return { error: null };
+      } catch (error) {
+        const failure = classifyAuthError(error, 'recover', request.response);
+        // Keep account-specific denials indistinguishable from acceptance.
+        if (failure.code === 'user_not_found' ||
+            (failure.category !== 'hook' && failure.category !== 'rate_limit' &&
+             [400, 401, 403, 404, 422].includes(failure.status ?? 0))) return { error: null };
+        request.response.retryAfterMs = failure.retryAfterMs ?? request.response.retryAfterMs;
+        report(failure, request.response);
+        if (failure.category === 'rate_limit') return { error: failure.message };
+        return { error: 'Не удалось подтвердить отправку ссылки. Проверьте почту и подключение к интернету. Если письма нет, повторите запрос позже.' };
+      } finally {
+        limit(request.response.retryAfterMs ?? 0);
+        request.finish();
+        this.operation = null;
+      }
+    },
+
     async loginWithPassword(input: string, password: string) {
       if (this.operation || this.isAuthenticated || this.passwordLimitUntil > Date.now()) return false;
       const email = input.trim().toLowerCase();
@@ -306,6 +352,7 @@ export const useAuthStore = defineStore('auth', {
         const { error } = await authService.logout();
         if (error) throw error;
         this.user = null;
+        this.emailDraft = '';
         this.clearOtp();
         return true;
       } catch (error) {

@@ -4,7 +4,7 @@ import { mockBackend } from './fixture';
 test.skip(process.env.AUDIT_APACHE !== '1', 'Requires real Apache; run npm run test:apache after building');
 
 test('Apache serves deep routes without caching the application HTML', async ({ request }) => {
-  for (const path of ['/', '/index.html', '/calendar', '/auth', '/task/4']) {
+  for (const path of ['/', '/index.html', '/calendar', '/auth', '/auth/password', '/auth/password/request', '/auth/password/setup', '/task/4']) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     expect(response.headers()['content-type']).toContain('text/html');

@@ -1,5 +1,5 @@
-type AuthEndpoint = '/otp' | '/verify' | '/user' | '/token' | '/logout';
-type AuthObservationKey = AuthEndpoint | '/token?grant_type=password';
+type AuthEndpoint = '/recover' | '/otp' | '/verify' | '/user' | '/token' | '/logout';
+type AuthObservationKey = AuthEndpoint | '/token?grant_type=password' | '/verify:recovery' | '/user:recovery';
 
 export interface AuthResponseInfo {
   status?: number;
@@ -9,7 +9,7 @@ export interface AuthResponseInfo {
 }
 
 const AUTH_TIMEOUT_MS = 15_000;
-const endpoints = new Set<string>(['/otp', '/verify', '/user', '/token', '/logout']);
+const endpoints = new Set<string>(['/recover', '/otp', '/verify', '/user', '/token', '/logout']);
 const observers = new Map<AuthObservationKey, Set<AuthResponseInfo>>();
 
 export function observeAuthResponse(endpoint: AuthObservationKey) {
@@ -42,6 +42,16 @@ function responseInfo(response: Response): AuthResponseInfo {
   };
 }
 
+// updateUser reads shared storage internally. A second tab could change
+// accounts between a getSession() check and the SDK dispatching the PUT.
+let recoveryBearer: string | undefined;
+export async function withRecoverySession<T>(accessToken: string, update: () => Promise<T>) {
+  if (!accessToken || recoveryBearer) throw new Error('Recovery unavailable');
+  recoveryBearer = 'Bearer ' + accessToken;
+  try { return await update(); }
+  finally { recoveryBearer = undefined; }
+}
+
 export function createAuthFetch(supabaseUrl: string): typeof fetch {
   const root = new URL('auth/v1', supabaseUrl.replace(/\/?$/, '/'));
   return async (input, init) => {
@@ -51,8 +61,19 @@ export function createAuthFetch(supabaseUrl: string): typeof fetch {
       return globalThis.fetch(input, init);
     }
 
-    const key: AuthObservationKey = endpoint === '/token' && url.searchParams.get('grant_type') === 'password'
+    if (endpoint === '/user' && init?.method === 'PUT' && recoveryBearer &&
+        new Headers(init.headers).get('authorization') !== recoveryBearer) {
+      return new Response(JSON.stringify({ code: 'session_expired', message: 'Session changed' }), {
+        status: 401, headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    let key: AuthObservationKey = endpoint === '/token' && url.searchParams.get('grant_type') === 'password'
       ? '/token?grant_type=password' : endpoint;
+    if (endpoint === '/verify' && typeof init?.body === 'string') {
+      try { if (JSON.parse(init.body).type === 'recovery') key = '/verify:recovery'; }
+      catch { /* Let Auth handle malformed bodies. */ }
+    }
+    if (endpoint === '/user' && recoveryBearer && init?.method === 'PUT') key = '/user:recovery';
     const active = observers.get(key);
     const observation = active?.size === 1 ? active.values().next().value : undefined;
     const upstream = init?.signal ?? (input instanceof Request ? input.signal : undefined);

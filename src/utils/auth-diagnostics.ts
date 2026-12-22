@@ -2,7 +2,7 @@ import type { AuthResponseInfo } from '../lib/auth-transport';
 import type { AuthFailure, AuthOperation } from './auth-errors';
 
 export type AuthStage = 'login' | 'register' | 'code' | 'session' | 'password';
-export type AuthFormState = 'sending' | 'resending' | 'verifying' | 'restoring' | 'signing_out' | 'signing_in';
+export type AuthFormState = 'sending' | 'resending' | 'verifying' | 'restoring' | 'signing_out' | 'signing_in' | 'saving';
 let fallbackId = 0;
 
 function browserInfo() {

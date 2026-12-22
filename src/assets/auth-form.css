@@ -36,3 +36,5 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 fieldset:disabled { opacity: .65; }
 fieldset:disabled input, fieldset:disabled select, fieldset:disabled button { cursor: wait; }
 @media (max-width: 359px) { .auth-layout { padding-inline: 12px; } .auth-card { padding-inline: 20px; } }
+.auth-alternatives { margin-top: 20px; padding-top: 14px; border-top: 1px solid #e6dac1; text-align: center; color: var(--color-muted); }
+.auth-alternatives a { display: grid; place-items: center; min-height: 44px; color: var(--color-action); text-decoration: underline; text-underline-offset: 3px; }

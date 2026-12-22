@@ -393,6 +393,8 @@ test('leaving a pending task never reveals it over the next screen', async ({ pa
 });
 
 test('saving a task keeps its screen visible', async ({ page }) => {
+  // Exercise saving while the film task is accepting recommendations.
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00+03:00'));
   await mockBackend(page, { delay: 80 });
   await page.goto('/task/12');
   await page.getByLabel('Название фильма').fill('Зимняя история');

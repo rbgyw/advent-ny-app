@@ -47,6 +47,18 @@ const router = createRouter({
       meta: { requiresGuest: true },
     },
     {
+      path: '/auth/password/request',
+      name: 'auth-password-request',
+      component: () => import('../views/PasswordRequestView.vue'),
+      meta: { initializeAuth: true },
+    },
+    {
+      path: '/auth/password/setup',
+      name: 'auth-password-setup',
+      component: () => import('../views/PasswordSetupView.vue'),
+      meta: { initializeAuth: true },
+    },
+    {
       path: '/calendar',
       name: 'calendar',
       component: CalendarView,
@@ -117,7 +129,7 @@ router.onError((error, to) => {
 
 let watchingAuth = false
 router.beforeEach(async (to) => {
-  if (!to.meta.requiresAuth && !to.meta.requiresGuest) return
+  if (!to.meta.requiresAuth && !to.meta.requiresGuest && !to.meta.initializeAuth) return
   const { useAuthStore } = await import('../stores/auth')
   const authStore = useAuthStore()
 

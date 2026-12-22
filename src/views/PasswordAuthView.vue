@@ -11,7 +11,7 @@
         <form @submit.prevent="handleLogin" :aria-busy="busy">
           <fieldset :disabled="busy">
             <FormField class="email-field" for-id="password-email" label="Корпоративная почта">
-              <input id="password-email" v-model="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" required @input="clearError" />
+              <input id="password-email" v-model="authStore.emailDraft" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" required @input="clearError" />
             </FormField>
             <FormField class="password-field" for-id="login-password" label="Пароль">
               <input id="login-password" v-model="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" autocapitalize="none" spellcheck="false" required @input="clearError" />
@@ -21,7 +21,10 @@
             <AppButton :loading="busy" class="auth-submit" type="submit" :disabled="remaining > 0">{{ busy ? 'Подождите...' : remaining ? `Повторить через ${remaining} с` : 'Войти' }}</AppButton>
           </fieldset>
         </form>
-        <RouterLink v-if="!busy" :to="otpRoute" class="auth-enter-code">Войти по коду из письма</RouterLink>
+        <nav v-if="!busy" class="auth-alternatives">
+          <RouterLink :to="otpRoute">Войти по коду из письма</RouterLink>
+          <RouterLink :to="{ name: 'auth-password-request', query: otpRoute.query }">Получить пароль</RouterLink>
+        </nav>
       </section>
     </div>
   </PageLayout>
@@ -39,7 +42,6 @@ import { useAuthStore } from '../stores/auth';
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const email = ref(authStore.otp.pending?.email ?? '');
 const password = ref('');
 const showPassword = ref(false);
 const busy = computed(() => Boolean(authStore.operation));
@@ -71,7 +73,7 @@ watch(() => authStore.isAuthenticated, authenticated => {
 
 async function handleLogin() {
   if (busy.value || remaining.value || authStore.isAuthenticated) return;
-  const success = await authStore.loginWithPassword(email.value, password.value);
+  const success = await authStore.loginWithPassword(authStore.emailDraft, password.value);
   password.value = '';
   showPassword.value = false;
   if (success || authStore.isAuthenticated) await goToDestination();
@@ -81,5 +83,4 @@ async function handleLogin() {
 <style scoped src="../assets/auth-form.css"></style>
 <style scoped>
 .password-toggle { align-self: flex-end; min-height: 44px; padding: 6px; border: 0; background: transparent; color: var(--color-action); font: inherit; text-decoration: underline; cursor: pointer; }
-a.auth-enter-code { width: fit-content; box-sizing: border-box; display: grid; place-items: center; text-align: center; }
 </style>

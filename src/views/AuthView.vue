@@ -45,7 +45,11 @@
             <AppButton v-if="pending" class="auth-enter-code" type="button" @click="authStore.openOtp()">Уже получили код? Ввести код</AppButton>
           </fieldset>
         </form>
-        <RouterLink v-if="!busy" class="auth-enter-code" :to="{ name: 'auth-password', query: { redirect: route.query.redirect } }">Войти по паролю</RouterLink>
+        <nav v-if="!busy" class="auth-alternatives" aria-label="Резервный вход">
+          Не получается войти по коду?
+          <RouterLink :to="{ name: 'auth-password-request', query: { redirect: route.query.redirect } }">Получить пароль для входа</RouterLink>
+          <RouterLink :to="{ name: 'auth-password', query: { redirect: route.query.redirect } }">Уже есть пароль? Войти по паролю</RouterLink>
+        </nav>
       </section>
       <AppButton class="auth-login" type="button" :disabled="busy" @click="switchMode('register')">Нет аккаунта? Зарегистрироваться</AppButton>
     </div>
@@ -73,7 +77,13 @@ const mode = ref<AuthMode>(queryMode === 'login' || queryMode === 'register' ? q
 if (authStore.otp.pending && authStore.otp.pending.mode !== mode.value) authStore.clearOtp();
 
 const pending = computed(() => authStore.otp.pending?.mode === mode.value ? authStore.otp.pending : null);
-const email = ref(pending.value?.email ?? '');
+const email = computed({
+  get: () => authStore.emailDraft,
+  set: value => { authStore.emailDraft = value; },
+});
+if (pending.value && email.value && pending.value.email !== email.value.trim().toLowerCase()) {
+  authStore.clearOtp();
+}
 const invalidCode = ref(false);
 const resendSucceeded = ref(0);
 const busy = computed(() => !!authStore.operation);
@@ -153,6 +163,3 @@ function handleRegistration(data: RegistrationFormData) {
 </script>
 
 <style scoped src="../assets/auth-form.css"></style>
-<style scoped>
-a.auth-enter-code { width: fit-content; box-sizing: border-box; display: grid; place-items: center; text-align: center; }
-</style>
