@@ -49,6 +49,10 @@ export interface TaskResponse {
 }
 
 export interface CalendarTask extends UserTask {
+  /** Lightweight calendar projection; task/response are fetched on demand. */
+  taskAvailable?: boolean;
+  reviewPending?: boolean;
+  detailsLoaded?: boolean;
   task: Task | null;
   response: TaskResponse | null;
 }

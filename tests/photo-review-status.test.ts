@@ -36,3 +36,10 @@ describe('photo review presentation', () => {
     expect(isPhotoReviewPending({ ...item, task: null })).toBe(true);
   });
 });
+
+it('keeps the lightweight sport review mark even with a different database task id', () => {
+  const item = assignment({ task_id: 107, position: 7, task: null, response: null,
+    taskAvailable: true, detailsLoaded: false, reviewPending: true, status: 'in_progress' });
+  expect(calendarWindowLabel(7, item, '2026-12-31')).toContain('На проверке');
+  expect(isPhotoReviewPending({ ...item, status: 'completed' })).toBe(false);
+});

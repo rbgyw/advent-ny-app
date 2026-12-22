@@ -31,8 +31,7 @@ test('film submits through the native form, closes with Escape and restores focu
   expect(await page.evaluate(() => document.documentElement.style.overflow)).not.toBe('hidden');
 });
 test('locked assignments never expose interactive task content', async ({ page }) => {
-  await mockBackend(page);
-  await page.route('**/rest/v1/tasks?*', route => route.fulfill({ json: [] }));
+  await mockBackend(page, { hiddenTasks: new Set([25]) });
   await page.goto('/task/25');
   await expect(page.getByText(/Задание откроется|Задание пока закрыто/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Открыть печеньку' })).toHaveCount(0);

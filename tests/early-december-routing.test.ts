@@ -13,7 +13,7 @@ import type { CalendarTask } from '../src/types/models';
 const route = reactive({ params: { id: '3' } });
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { rpc: vi.fn().mockResolvedValue({ data: false, error: null }) } }));
-vi.mock('../src/services/calendar.service', () => ({ calendarService: { getUserCalendar: vi.fn(),
+vi.mock('../src/services/calendar.service', () => ({ calendarService: { getUserCalendar: vi.fn(), getTaskDetails: vi.fn(async (_userId: string, ids: number[]) => tasks.filter(item => ids.includes(item.task_id)).map(item => ({ ...item, detailsLoaded: true }))),
     getTaskProgress: vi.fn(async (userId: string, taskId: number) => {
       const tasks = await calendarService.getUserCalendar(userId);
       const current = tasks.find(item => item.task_id === taskId);

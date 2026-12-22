@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { mockBackend, taskIdAtPosition, userId } from './fixture';
+import { mockBackend, taskIdAtPosition } from './fixture';
 
 const viewports = [
   { width: 320, height: 568 }, { width: 360, height: 740 },
@@ -163,11 +163,11 @@ test('mobile splash keeps the Figma artwork proportions and the start action wor
 });
 
 test('calendar scales the artwork and hit areas together and keeps its menu usable', async ({ page }) => {
-  await mockBackend(page);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const backend = await mockBackend(page, { dateAtPosition: position => position === 1 ? today : position === 3 ? '2026-11-01' : '2026-12-25' });
+  backend.completed.add(taskIdAtPosition(3));
   const menuTrigger = page.locator('.calendar-menu summary');
   const supportButton = page.getByRole('navigation', { name: 'Меню календаря' }).getByRole('button', { name: 'Поддержка', exact: true });
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  await page.route('**/rest/v1/user_tasks?*', route => route.fulfill({ json: Array.from({ length: 25 }, (_, i) => ({ id: `assignment-${i + 1}`, user_id: userId, task_id: taskIdAtPosition(i + 1), position: i + 1, available_date: i === 0 ? today : i === 2 ? '2026-11-01' : '2026-12-25', status: i === 2 ? 'completed' : 'not_started', completed_at: i === 2 ? new Date().toISOString() : null })) }));
   await page.goto('/calendar');
   for (const viewport of viewports) {
     await page.setViewportSize(viewport); await layoutReady(page); await noOverflow(page);

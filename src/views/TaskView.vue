@@ -559,7 +559,7 @@ const day = computed(() => {
 
 const assignment = computed(() =>
   Number.isInteger(day.value) && day.value >= 1 && day.value <= 25
-    ? calendarStore.tasks.find((task) => task.position === day.value)
+    ? calendarStore.tasks.find((task) => task.position === day.value && (task.detailsLoaded || task.task))
     : undefined,
 );
 
@@ -773,9 +773,8 @@ watch(
       return;
     }
 
-    const current = assignment.value;
-    // The date on a cached assignment may predate a change to the campaign schedule.
-    await track(calendarStore.loadCalendar(userId, Boolean(current && !current.task)));
+    if (!Number.isInteger(day.value) || day.value < 1 || day.value > 25) return;
+    await track(calendarStore.loadTask(userId, day.value));
   },
   { immediate: true },
 );
@@ -857,7 +856,7 @@ async function saveCompletedEdit() {
 
     // Обновляем ответ в календарном store.
     if (authStore.user?.id === userId) {
-      await calendarStore.loadCalendar(userId, true);
+      await calendarStore.loadTask(userId, day.value, true);
     }
 
     editingCompleted.value = false;
@@ -876,7 +875,7 @@ async function goBack() {
 }
 
 async function reloadFirstTask() {
-  if (authStore.user?.id) await calendarStore.loadCalendar(authStore.user.id, true);
+  if (authStore.user?.id) await calendarStore.loadTask(authStore.user.id, day.value, true);
 }
 </script>
 

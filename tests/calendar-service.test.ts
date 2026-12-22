@@ -11,30 +11,30 @@ beforeEach(() => {
 });
 
 describe('calendar service', () => {
-  it('joins assigned status and saved fortune from Supabase', async () => {
+  it('reads lightweight assignments without full tasks or answers and fetches details on demand', async () => {
     const { task, response, ...userTask } = savedAssignment(0);
-    const queries: Record<string, unknown> = {
-      user_tasks: [userTask], tasks: [task], task_responses: [response],
-    };
-    const filters: unknown[][] = [];
+    const queries: unknown[][] = [];
     vi.mocked(supabase.rpc).mockReturnValue({ abortSignal: vi.fn().mockResolvedValue({ data: null, error: null }) } as never);
-    vi.mocked(supabase.from).mockImplementation((table: string) => {
-      const result = { data: queries[table], error: null };
-      const query = {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn((...args) => { filters.push([table, ...args]); return query; }),
-        in: vi.fn().mockReturnThis(),
-        order: vi.fn().mockReturnThis(),
-        abortSignal: vi.fn().mockReturnThis(),
-        retry: vi.fn().mockReturnThis(),
-        then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
-      };
-      return query as never;
+    const makeQuery = (data: unknown) => ({
+      select: vi.fn((value) => { queries.push(['select', value]); return query; }),
+      eq: vi.fn((...args) => { queries.push(['eq', ...args]); return query; }),
+      in: vi.fn((...args) => { queries.push(['in', ...args]); return query; }),
+      order: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn().mockReturnThis(),
+      retry: vi.fn().mockReturnThis(),
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve),
     });
-    expect(await calendarService.getUserCalendar('user-1')).toEqual([savedAssignment(0)]);
+    let query = makeQuery([{ ...userTask, summary: { id: task!.id, slug: task!.slug, is_active: true, review: [] } }]);
+    vi.mocked(supabase.from).mockImplementation(() => query as never);
+    expect(await calendarService.getUserCalendar('user-1')).toEqual([{ ...userTask, taskAvailable: true, reviewPending: false, detailsLoaded: false, task: null, response: null }]);
     expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith('prepare_advent_calendar');
-    expect(filters).toContainEqual(['user_tasks', 'user_id', 'user-1']);
-    expect(filters).toContainEqual(['task_responses', 'user_id', 'user-1']);
+    expect(supabase.from).toHaveBeenCalledExactlyOnceWith('user_tasks');
+    expect(queries).toContainEqual(['eq', 'summary.review.user_id', 'user-1']);
+    expect(queries[0]?.[1]).not.toContain('config');
+    query = makeQuery([{ ...userTask, task: { ...task, saved: [response] } }]);
+    expect(await calendarService.getTaskDetails('user-1', [25], new AbortController().signal)).toEqual([{ ...savedAssignment(0), taskAvailable: true, detailsLoaded: true }]);
+    expect(queries).toContainEqual(['in', 'task_id', [25]]);
+    expect(queries).toContainEqual(['eq', 'task.saved.user_id', 'user-1']);
   });
 
   it.each([
