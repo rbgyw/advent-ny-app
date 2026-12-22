@@ -124,6 +124,27 @@ describe('recovery transport', () => {
       await rejection;
     } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
   });
+  it('recognizes same_password only from an authorized recovery PUT with exact native code and 422 status', async () => {
+    const authFetch = createAuthFetch(url);
+    for (const [status, body, expected] of [
+      [422, { code: 'same_password' }, true],
+      [422, { error_code: 'same_password' }, true],
+      [422, { code: 'weak_password', error_code: 'same_password' }, false],
+      [422, { code: 'weak_password', message: 'same_password' }, false],
+      [400, { code: 'same_password' }, false],
+    ] as const) {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(body, { status })));
+      const observation = observeAuthResponse('/user:recovery');
+      const callback = vi.fn();
+      try {
+        await withRecoverySession('confirmed', () => authFetch(url + '/auth/v1/user', {
+          method: 'PUT', headers: { Authorization: 'Bearer confirmed' },
+        }), callback);
+        expect(Boolean(observation.response.samePassword)).toBe(expected);
+        expect(callback).toHaveBeenCalledTimes(expected ? 1 : 0);
+      } finally { observation.finish(); vi.unstubAllGlobals(); }
+    }
+  });
   it('keeps recovery and OTP verification observations separate', async () => {
     vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) =>
       new Response('{}', { status: JSON.parse(init.body as string).type === 'recovery' ? 429 : 200 })));

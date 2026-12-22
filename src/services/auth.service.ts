@@ -64,12 +64,15 @@ export const authService = {
     if (!session || session.user.id !== proof.userId || session.access_token !== proof.accessToken) {
       throw new RecoverySessionChangedError();
     }
-    const result = await withRecoverySession(proof.accessToken, () => supabase.auth.updateUser({ password }));
+    let samePasswordConfirmed = false;
+    const result = await withRecoverySession(proof.accessToken, () => supabase.auth.updateUser({ password }),
+      () => { samePasswordConfirmed = true; });
     // The Auth server explicitly compares the submitted candidate against
     // the account's current password before returning 422 same_password.
     // Accept this as confirmation only on an explicit retry after an
     // uncertain save, with the same candidate and still-bound session.
-    if (retryAfterUncertain && result.error?.code === 'same_password' && result.error.status === 422) {
+    if (retryAfterUncertain && result.error?.status === 422 &&
+        (samePasswordConfirmed || result.error.code === 'same_password')) {
       const { data: { session: current }, error: sessionError } = await supabase.auth.getSession();
       if (sessionError || !current || current.user.id !== proof.userId || current.access_token !== proof.accessToken ||
           !verifiedRecoveryProofs.has(proof)) {

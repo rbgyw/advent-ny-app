@@ -6,6 +6,7 @@ export interface AuthResponseInfo {
   requestId?: string;
   retryAfterMs?: number;
   failure?: 'timeout' | 'network' | 'cancelled';
+  samePassword?: true;
 }
 
 const AUTH_TIMEOUT_MS = 15_000;
@@ -45,12 +46,12 @@ function responseInfo(response: Response): AuthResponseInfo {
 
 // updateUser reads shared storage internally. A second tab could change
 // accounts between a getSession() check and the SDK dispatching the PUT.
-let recoveryBearer: string | undefined;
-export async function withRecoverySession<T>(accessToken: string, update: () => Promise<T>) {
-  if (!accessToken || recoveryBearer) throw new Error('Recovery unavailable');
-  recoveryBearer = 'Bearer ' + accessToken;
+let recoveryGuard: { bearer: string; onSamePassword?: () => void } | undefined;
+export async function withRecoverySession<T>(accessToken: string, update: () => Promise<T>, onSamePassword?: () => void) {
+  if (!accessToken || recoveryGuard) throw new Error('Recovery unavailable');
+  recoveryGuard = { bearer: 'Bearer ' + accessToken, onSamePassword };
   try { return await update(); }
-  finally { recoveryBearer = undefined; }
+  finally { recoveryGuard = undefined; }
 }
 
 export function createAuthFetch(supabaseUrl: string): typeof fetch {
@@ -62,8 +63,8 @@ export function createAuthFetch(supabaseUrl: string): typeof fetch {
       return globalThis.fetch(input, init);
     }
 
-    if (endpoint === '/user' && init?.method === 'PUT' && recoveryBearer &&
-        new Headers(init.headers).get('authorization') !== recoveryBearer) {
+    const guard = endpoint === '/user' && init?.method === 'PUT' ? recoveryGuard : undefined;
+    if (guard && new Headers(init?.headers).get('authorization') !== guard.bearer) {
       return new Response(JSON.stringify({ code: 'session_expired', message: 'Session changed' }), {
         status: 401, headers: { 'Content-Type': 'application/json' },
       });
@@ -74,7 +75,7 @@ export function createAuthFetch(supabaseUrl: string): typeof fetch {
       try { if (JSON.parse(init.body).type === 'recovery') key = '/verify:recovery'; }
       catch { /* Let Auth handle malformed bodies. */ }
     }
-    if (endpoint === '/user' && recoveryBearer && init?.method === 'PUT') key = '/user:recovery';
+    if (guard) key = '/user:recovery';
     const active = observers.get(key);
     const observation = active?.size === 1 ? active.values().next().value : undefined;
     const upstream = init?.signal ?? (input instanceof Request ? input.signal : undefined);
@@ -93,6 +94,19 @@ export function createAuthFetch(supabaseUrl: string): typeof fetch {
       if (observation) Object.assign(observation, responseInfo(response));
       // The deadline covers the response body, which can be interrupted after a 200.
       const body = await response.arrayBuffer();
+      // The SDK can omit the native code if the API version response
+      // header is absent or not exposed by CORS. Confirm only the exact
+      // Auth 422 body from this guarded PUT; never infer from message text.
+      if (guard && response.status === 422 && body.byteLength <= 8192) {
+        try {
+          const payload = JSON.parse(new TextDecoder().decode(body));
+          if (payload?.code === 'same_password' ||
+              (payload?.code === undefined && payload?.error_code === 'same_password')) {
+            if (observation) observation.samePassword = true;
+            guard.onSamePassword?.();
+          }
+        } catch { /* No confirmation for malformed responses. */ }
+      }
       const empty = [204, 205, 304].includes(response.status);
       return new Response(empty ? null : body, {
         status: response.status, statusText: response.statusText, headers: response.headers,

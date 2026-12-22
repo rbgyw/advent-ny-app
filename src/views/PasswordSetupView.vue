@@ -180,7 +180,7 @@ async function createPassword() {
     if (failure instanceof RecoverySessionChangedError || info.category === 'invalid_session' || info.category === 'no_session' || observation.response.status === 401) {
       invalidate();
       error.value = 'Сеанс изменился или завершился. Запросите новую ссылку.';
-    } else if (info.code === 'same_password' && observation.response.status === 422) {
+    } else if (observation.response.status === 422 && (observation.response.samePassword || info.code === 'same_password')) {
       // A definitive first-attempt collision is not a newly created password.
       invalidate();
       error.value = 'Запросите новую ссылку для создания другого пароля.';
