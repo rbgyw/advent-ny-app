@@ -1,8 +1,9 @@
 # Ручная Recovery-ссылка с телефона
 
 Для редких случаев, когда участник не получает автоматические письма. Функция
-`admin-recovery-link` доступна только при предъявлении действующего
-`service_role` ключа проекта. Обычная сессия адвента или менеджера не даёт этого
+`admin-recovery-link` доступна только при предъявлении точного действующего секретного ключа
+проекта (`apikey: sb_secret_…`, имя `default`), либо прежнего ключа
+`service_role` в Authorization. Обычная сессия адвента или менеджера не даёт этого
 доступа. Функция не отправляет письма и не меняет пароль.
 
 ## Однократная установка
@@ -15,17 +16,20 @@
    кодом из [index.ts](../supabase/functions/admin-recovery-link/index.ts).
    Другие файлы, импорты и дополнительные секреты не нужны. Не вставлять сам
    ключ в исходный код: среда Edge Functions уже предоставляет
-   `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY`.
-4. Deploy function. Оставить проверку JWT (Verify JWT / legacy JWT verification)
-   включённой для этой функции. Кроме проверки шлюза функция сравнивает
-   фактический bearer с точным встроенным service_role-ключом, а не с
-   произвольной JWT-ролью или переданным клиентом признаком администратора.
-   Не ослаблять проверку при ошибке авторизации.
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` и `SUPABASE_SECRET_KEYS`.
+   В Project Settings → API Keys должен существовать секретный ключ с именем
+   `default`.
+4. Deploy function / Deploy updates. После обновления только у этой функции
+   открыть Details и отключить Verify JWT / legacy JWT verification, как требуется
+   для нового key-based вызова. Сам обработчик до обработки email сравнивает
+   фактический `apikey` с секретом `default` из `SUPABASE_SECRET_KEYS`
+   или сверяет полный прежний bearer. Другие функции и настройки не менять.
+   Ошибочный, публичный или отсутствующий ключ не допускается.
 5. Перед первой выдачей протестировать из отдельной неавторизованной сессии:
    POST `https://spgwnckgkziiqvgmrxbm.supabase.co/functions/v1/admin-recovery-link`
    с JSON `{"email":"invalid"}`, без секретных заголовков, должен получить
-   401/403. Затем в Dashboard → функция → Test выбрать Service role
-   (service_role), POST, Content-Type application/json, и проверить на
+   401/403. Затем в Dashboard → функция → Test выбрать POST → Headers → стрелка рядом с
+   Add header → Add secret key → default (если предложен выбор) и проверить на
    собственном зарегистрированном подтверждённом обычном аккаунте. Не
    использовать административные и менеджерские аккаунты.
 6. Проверить полученную ссылку на настоящем сайте: подтвердить её и
@@ -39,7 +43,9 @@
    с подтверждённой почтой; не генерировать ссылки для менеджеров/администраторов
    (новый пароль затронет тот же Auth UUID).
 2. Открыть Edge Functions → admin-recovery-link → Test.
-3. Выбрать POST, роль service_role и в Request Body указать один email:
+3. Выбрать POST → Headers → Add secret key → default, Query Parameters оставить
+   пустыми. Не копировать ключ вручную и не посылать его в чаты. В Request Body
+   указать один email:
 
    ```json
    {"email":"participant@example.com"}

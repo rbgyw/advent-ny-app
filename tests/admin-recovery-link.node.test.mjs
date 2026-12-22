@@ -5,6 +5,7 @@ import { createAdminRecoveryLinkHandler } from '../supabase/functions/admin-reco
 const url = 'https://spgwnckgkziiqvgmrxbm.supabase.co';
 const target = 'https://geropharm-advent.ru/auth/password/setup';
 const key = 'synthetic-service-role-key';
+const secret = 'sb_secret_synthetic_test_only';
 const email = 'participant@example.com';
 const token = 'synthetic_recovery_hash_12345678901234567890';
 const goodResponse = {
@@ -15,15 +16,16 @@ const goodResponse = {
 };
 function fixture(response = Response.json(goodResponse), overrides = {}) {
   const calls = [];
-  const env = { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key, ...overrides };
+  const env = { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key,
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: secret }), ...overrides };
   const handler = createAdminRecoveryLinkHandler(name => env[name], async (input, init) => {
     calls.push({ input, init });
     if (response instanceof Error) throw response;
     return response;
   });
-  const call = (body = { email }, authorization = `Bearer ${key}`, method = 'POST') =>
+  const call = (body = { email }, authorization = `Bearer ${key}`, method = 'POST', apikey = '') =>
     handler(new Request('https://test.invalid', {
-      method, headers: { authorization, 'content-type': 'application/json' },
+      method, headers: { authorization, apikey, 'content-type': 'application/json' },
       ...(method === 'POST' && { body: JSON.stringify(body) }),
     }));
   return { calls, call };
@@ -109,4 +111,29 @@ test('does not expose server errors or retry an uncertain Auth request', async (
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: 'recovery_unavailable' });
   assert.equal(calls.length, 1);
+});
+
+test('new Dashboard authenticates the exact default secret on apikey without a JWT', async () => {
+  const { call, calls } = fixture();
+  const response = await call({ email }, '', 'POST', secret);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { email, link: `${target}#token_hash=${token}` });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.headers.authorization, `Bearer ${key}`);
+});
+
+test('secret authentication fails closed for wrong keys, wrong headers or malformed configuration', async () => {
+  for (const apiKey of ['', 'sb_publishable_example', 'sb_secret_wrong', key]) {
+    const { call, calls } = fixture();
+    assert.equal((await call({ email }, '', 'POST', apiKey)).status, 403);
+    assert.equal(calls.length, 0);
+  }
+  const wrongHeader = fixture();
+  assert.equal((await wrongHeader.call({ email }, `Bearer ${secret}`, 'POST')).status, 403);
+  for (const config of ['', 'not json', 'null', '[]', '{"default":""}',
+    '{"default":"sb_publishable_example"}', '{"other":"sb_secret_synthetic_test_only"}']) {
+    const { call, calls } = fixture(Response.json(goodResponse), { SUPABASE_SECRET_KEYS: config });
+    assert.equal((await call({ email }, '', 'POST', secret)).status, 403);
+    assert.equal(calls.length, 0);
+  }
 });

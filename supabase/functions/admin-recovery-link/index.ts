@@ -1,5 +1,5 @@
-// Dashboard-only support tool. The platform JWT check is not sufficient:
-// this handler also requires the exact project service_role credential.
+// Dashboard-only support tool. Authenticate the exact project secret independently
+// of the platform JWT check. The new Dashboard sends its secret on apikey.
 const projectUrl = 'https://spgwnckgkziiqvgmrxbm.supabase.co';
 const redirectTo = 'https://geropharm-advent.ru/auth/password/setup';
 const tokenPattern = /^[a-zA-Z0-9_-]{32,256}$/;
@@ -25,6 +25,22 @@ async function sameSecret(left: string, right: string) {
   let mismatch = 0;
   for (let i = 0; i < a.length; i++) mismatch |= a[i]! ^ b[i]!;
   return mismatch === 0;
+}
+
+// Supabase supplies the new named secret keys as a JSON object. Accept only
+// the default project secret (not publishable keys or unverified JWT claims).
+function defaultSecret(env: Env): string | null {
+  try {
+    const keys: unknown = JSON.parse(env('SUPABASE_SECRET_KEYS') ?? '{}');
+    if (!keys || typeof keys !== 'object' || Array.isArray(keys) ||
+      !Object.hasOwn(keys, 'default') || !('default' in keys) ||
+      typeof keys.default !== 'string' || !/^sb_secret_[a-zA-Z0-9_-]+$/.test(keys.default)) {
+      return null;
+    }
+    return keys.default;
+  } catch {
+    return null;
+  }
 }
 
 function normalizeEmail(value: unknown): string | null {
@@ -59,7 +75,11 @@ export function createAdminRecoveryLinkHandler(env: Env, backend: typeof fetch =
       return reply({ error: 'not_configured' }, 503);
     }
     const authorization = request.headers.get('authorization') ?? '';
-    if (!await sameSecret(authorization, `Bearer ${serviceKey}`)) {
+    const apiKey = request.headers.get('apikey') ?? '';
+    const secret = defaultSecret(env);
+    const legacyAuthorized = await sameSecret(authorization, `Bearer ${serviceKey}`);
+    const secretAuthorized = secret !== null && await sameSecret(apiKey, secret);
+    if (!legacyAuthorized && !secretAuthorized) {
       return reply({ error: 'access_denied' }, 403);
     }
 
