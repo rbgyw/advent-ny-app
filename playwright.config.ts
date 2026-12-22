@@ -24,7 +24,7 @@ export default defineConfig({
         },
       },
     },
-    { name: 'firefox', testMatch: '**/auth-otp-recovery.spec.ts', use: { browserName: 'firefox' } },
-    { name: 'webkit', testMatch: '**/auth-otp-recovery.spec.ts', use: { browserName: 'webkit' } },
+    { name: 'firefox', testMatch: ['**/auth-otp-recovery.spec.ts', '**/auth-password-setup.spec.ts', '**/auth-password-fallback.spec.ts'], use: { browserName: 'firefox' } },
+    { name: 'webkit', testMatch: ['**/auth-otp-recovery.spec.ts', '**/auth-password-setup.spec.ts', '**/auth-password-fallback.spec.ts'], use: { browserName: 'webkit' } },
   ],
 });

@@ -41,7 +41,8 @@ test('late calendar responses clear the timeout without a page reload', async ({
   await page.clock.install();
   await mockBackend(page, { completed: true });
   const responses = barrier(), requested = barrier();
-  await page.route('**/rest/v1/task_responses?*', async route => {
+  await page.route('**/rest/v1/user_tasks?*', async route => {
+    if (!new URL(route.request().url()).searchParams.get('select')?.includes('summary:tasks')) return route.fallback();
     requested.release();
     await responses.wait;
     await route.fallback();
@@ -67,7 +68,8 @@ for (const width of [393, 1440]) {
     page.on('request', request => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++;
     });
-    await page.route('**/rest/v1/task_responses?*', async route => {
+    await page.route('**/rest/v1/user_tasks?*', async route => {
+      if (!new URL(route.request().url()).searchParams.get('select')?.includes('summary:tasks')) return route.fallback();
       if (++attempts === 1) {
         requested.release();
         await releaseFirst.wait;
@@ -393,6 +395,8 @@ test('leaving a pending task never reveals it over the next screen', async ({ pa
 });
 
 test('saving a task keeps its screen visible', async ({ page }) => {
+  // Exercise saving while the film task is accepting recommendations.
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00+03:00'));
   await mockBackend(page, { delay: 80 });
   await page.goto('/task/12');
   await page.getByLabel('Название фильма').fill('Зимняя история');
@@ -419,8 +423,8 @@ test('warm gradient remains responsive while an optional font is pending', async
 });
 
 test('a completed task waits for readiness before showing its full result screen', async ({ page }) => {
-  await mockBackend(page, { completed: true });
-  await page.route('**/rest/v1/task_responses?*', route => route.fulfill({ json: [{ id: 'response-20', task_id: 20, response: { result: 'wished' } }] }));
+  const backend = await mockBackend(page, { completed: true });
+  backend.responses[20] = { result: 'wished' };
   const data = barrier(), requested = barrier();
   await page.route('**/rest/v1/rpc/is_admin', async route => { requested.release(); await data.wait; await route.fallback(); });
   await page.goto('/task/20', { waitUntil: 'domcontentloaded' });
@@ -573,4 +577,66 @@ test('a stalled child component has a local module timeout and retry', async ({ 
   await expect(page.getByText('Не удалось загрузить код задания. Обновите страницу и попробуйте снова.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Загрузить снова' })).toBeVisible();
   code.release();
+});
+
+test('calendar stays usable while priority details are slow; other task content loads only on click', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-25T12:00:00+03:00'));
+  const backend = await mockBackend(page);
+  backend.completed.add(4);
+  backend.responses[7] = { submitted_for_review: true };
+  const priority = barrier(), requested = barrier();
+  const detailReads: string[] = [];
+  await page.route('**/rest/v1/user_tasks?*', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('select')?.includes('task:tasks')) {
+      detailReads.push(params.get('task_id') ?? '');
+      if (detailReads.length === 1) {
+        requested.release();
+        await priority.wait;
+        await route.fallback().catch(() => {});
+        return;
+      }
+    }
+    await route.fallback();
+  });
+  try {
+    await page.goto('/calendar', { waitUntil: 'domcontentloaded' });
+    await requested.wait;
+    await expect(page.locator('.screen-loader')).toHaveCount(0);
+    await expect(page.locator('.calendar-window').nth(2).locator('.calendar-completed')).toBeVisible();
+    await expect(page.locator('.calendar-window').nth(6).locator('.calendar-review')).toBeVisible();
+    expect(detailReads).toEqual(['in.(4,7,11,14,17,19,21,23,24,25)']);
+    expect(backend.calls).not.toContain('/rest/v1/tasks');
+    expect(backend.calls).not.toContain('/rest/v1/task_responses');
+    await page.locator('.calendar-window').first().click();
+    await expect(page.locator('.first-task-page')).toBeVisible();
+    expect(detailReads).toEqual(['in.(4,7,11,14,17,19,21,23,24,25)', 'in.(1)']);
+  } finally { priority.release(); }
+});
+
+test('completed priority prefetch is reused and future windows are excluded', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00+03:00'));
+  await mockBackend(page, { lockedAfter: 22 });
+  const reads: string[] = [];
+  const prefetched = barrier();
+  await page.route('**/rest/v1/user_tasks?*', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('select')?.includes('task:tasks')) reads.push(params.get('task_id') ?? '');
+    await route.fallback();
+  });
+  page.on('response', response => {
+    const params = new URL(response.url()).searchParams;
+    if (params.get('task_id') === 'in.(4,7,11,14,17,19,21)') prefetched.release();
+  });
+  await page.goto('/calendar');
+  await prefetched.wait;
+  // Wait for the response to be applied by the store before opening the window.
+  await expect.poll(() => page.evaluate(() => {
+    const store = (document.querySelector('#app') as any)?.__vue_app__?.config.globalProperties.$pinia?._s.get('calendar');
+    return store?.tasks?.find((task: any) => task.position === 3)?.detailsLoaded;
+  })).toBe(true);
+  await page.locator('.calendar-window').nth(2).click();
+  await expect(page).toHaveURL('/task/3');
+  await expect(page.locator('.screen-loader')).toHaveCount(0);
+  expect(reads).toEqual(['in.(4,7,11,14,17,19,21)']);
 });

@@ -2,6 +2,10 @@ import type { CalendarTask } from '../types/models'
 
 export const mandatoryCalendarDays = [3, 7, 11, 14, 17, 19, 21] as const
 
+export function isPriorityCalendarDay(day: number): boolean {
+  return isMandatoryCalendarDay(day) || (day >= 23 && day <= 25)
+}
+
 export function isMandatoryCalendarDay(day: number): boolean {
   return (mandatoryCalendarDays as readonly number[]).includes(day)
 }
@@ -33,16 +37,20 @@ export function shortCalendarDate(date: string): string {
 }
 
 export function canOpenAssignment(assignment: CalendarTask | undefined, today: string): boolean {
-  return Boolean(assignment?.task?.is_active && assignment.available_date <= today)
+  return Boolean(assignment && (assignment.taskAvailable ?? assignment.task?.is_active) && assignment.available_date <= today)
 }
 
 export const calendarWindowTitles = ['Стикеры', 'Спортивные человечки', 'Кроссворд', 'Фото-моменты', 'Перевертыши', 'Таро', 'Спорт', 'Благодарности', 'Мурдоку', 'Первое слово', 'Стереоизображение', 'Кино', 'Снегопад', 'Ра[скобки]', 'Деды Морозы', 'Письмо в будущее', 'Повтори фото', 'Рецепты', 'Поджик', 'Путеводная звезда', 'Нонограм', 'Видео', 'Воспоминания', 'Киноподборка', 'Предсказание'];
 
 /** Only sport uses a review mark. The photo-repeat task keeps a legacy wire flag. */
 export function isPhotoReviewPending(assignment: CalendarTask | undefined): boolean {
-  const slug = assignment?.task?.slug;
-  const sport = slug ? slug === 'task-07' : assignment?.task_id === 7;
-  return sport && assignment?.status !== 'completed' && assignment?.response?.response.submitted_for_review === true;
+  if (!assignment || assignment.status === 'completed') return false;
+  // The lightweight projection already matches the persisted sport slug, including
+  // installations where the task identity sequence differs from its calendar day.
+  if (!assignment.detailsLoaded && !assignment.task && assignment.reviewPending !== undefined) return assignment.reviewPending;
+  const slug = assignment.task?.slug;
+  const sport = slug ? slug === 'task-07' : assignment.task_id === 7;
+  return sport && assignment.response?.response.submitted_for_review === true;
 }
 
 export function calendarWindowLabel(day: number, assignment: CalendarTask | undefined, today: string): string {

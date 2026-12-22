@@ -7,7 +7,11 @@ import './tokens.css'
 import './assets/task-actions.css'
 import { reportResourceFailure } from './utils/resource-diagnostics'
 
+import { captureRecoveryLink, listenForRecoveryLinks } from './lib/recovery-link'
+
 async function bootstrap() {
+  captureRecoveryLink()
+  listenForRecoveryLinks()
   const app = createApp(App)
   const pinia = createPinia()
   // The plugin runs only when the calendar store is actually created.

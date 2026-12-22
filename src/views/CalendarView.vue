@@ -148,6 +148,7 @@ function focusCalendar() {
 async function loadCalendar(userId: string | undefined, force = false) {
   if (!userId) { calendarStore.reset(); return }
   await calendarStore.loadCalendar(userId, force)
+  if (active) void calendarStore.prefetchPriorityTasks(userId)
 }
 async function handleLogout() {
   if (await authStore.logout()) {
@@ -168,6 +169,7 @@ function activate() {
   desktopMedia.addEventListener('change', updateDesktop)
 }
 function deactivate() {
+  calendarStore.cancelPrefetch()
   active = false
   calendarActive.value = false
   if (menu.value) menu.value.open = false

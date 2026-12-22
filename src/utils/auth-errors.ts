@@ -1,7 +1,7 @@
 import type { AuthResponseInfo } from '../lib/auth-transport';
 import { AuthEmailValidationError } from './email-policy';
 
-export type AuthOperation = 'register' | 'login' | 'resend' | 'verify' | 'restore' | 'logout';
+export type AuthOperation = 'register' | 'login' | 'resend' | 'verify' | 'restore' | 'logout' | 'password' | 'recover' | 'recovery_verify' | 'recovery_save';
 export type AuthMode = 'register' | 'login';
 
 export const uncertainOtpMessage = 'Не удалось подтвердить отправку кода. Проверьте электронную почту. Если письмо уже пришло, вы можете ввести полученный код';
@@ -12,12 +12,12 @@ const knownCodes = [
   'hook_timeout', 'hook_timeout_after_retry', 'unexpected_failure', 'refresh_token_not_found',
   'refresh_token_already_used', 'session_not_found', 'session_expired', 'bad_jwt', 'user_not_found',
   'email_address_invalid', 'email_address_not_authorized', 'signup_disabled', 'email_provider_disabled',
-  'validation_failed', 'hook_payload_invalid_content_type', 'hook_payload_over_size_limit',
+  'validation_failed', 'same_password', 'hook_payload_invalid_content_type', 'hook_payload_over_size_limit',
 ] as const;
 type KnownCode = typeof knownCodes[number];
 export type AuthErrorCategory =
   | 'validation' | 'network' | 'timeout' | 'cancelled' | 'rate_limit' | 'invalid_code'
-  | 'otp_unavailable' | 'hook' | 'server' | 'no_session' | 'invalid_session' | 'unknown';
+  | 'otp_unavailable' | 'hook' | 'server' | 'no_session' | 'invalid_session' | 'invalid_credentials' | 'unknown';
 
 export interface AuthFailure {
   category: AuthErrorCategory;
@@ -40,6 +40,37 @@ export function classifyAuthError(
   const sending = operation === 'register' || operation === 'login' || operation === 'resend';
 
   if (error instanceof AuthEmailValidationError) return result('validation', error.message);
+  // Password failures must not disclose whether an account exists or has a password.
+  // Keep the OTP classification below unchanged.
+  if (operation === 'password') {
+    if (response.failure === 'cancelled') return result('cancelled', null);
+    if (status === 429 || code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') {
+      return result('rate_limit', 'Слишком много попыток. Подождите перед повторной попыткой.', response.retryAfterMs ?? 60_000);
+    }
+    if (code === 'hook_timeout' || code === 'hook_timeout_after_retry' ||
+        code === 'hook_payload_invalid_content_type' || code === 'hook_payload_over_size_limit' ||
+        /failed to reach hook within maximum time/i.test(message)) {
+      return result('hook', 'Сервис авторизации временно недоступен. Попробуйте позже.');
+    }
+    if (response.failure === 'timeout' || status === 408 || value.name === 'TimeoutError' ||
+        /timed? out|timeout/i.test(message)) {
+      return result('timeout', 'Время ожидания ответа истекло. Попробуйте войти снова.');
+    }
+    if (response.failure === 'network' || ((status === undefined || status < 400) &&
+        (value.name === 'AuthRetryableFetchError' || value.name === 'NetworkError' || value.name === 'AbortError' ||
+        /failed to fetch|network\s*error|load failed|network request failed|internet connection/i.test(message)))) {
+      return result('network', 'Не удалось связаться с сервисом авторизации. Проверьте подключение к интернету и попробуйте снова.');
+    }
+    if ((status !== undefined && status >= 500) || code === 'unexpected_failure' || code === 'email_provider_disabled') {
+      return result('server', 'Сервис авторизации временно недоступен. Попробуйте позже.');
+    }
+    if (value.code === 'invalid_credentials' || value.code === 'email_not_confirmed' || code === 'user_not_found' ||
+        status === 400 || status === 401 || status === 403 || status === 422) {
+      // Do not log account-specific codes/status differences for credential failures.
+      return { category: 'invalid_credentials', message: 'Неверная почта или пароль.' };
+    }
+    return result('unknown', 'Не удалось войти. Попробуйте ещё раз.');
+  }
   if (value.name === 'AuthSessionMissingError') return result('no_session', null);
   if (['refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired', 'bad_jwt', 'user_not_found'].some(item => item === code) ||
       (operation === 'restore' && (status === 401 || status === 403))) {
@@ -63,7 +94,9 @@ export function classifyAuthError(
         : 'Не удалось отправить код для входа. Проверьте адрес. Если вы впервые участвуете, откройте регистрацию.';
     return result('otp_unavailable', text);
   }
-  if (code === 'hook_timeout' || code === 'hook_timeout_after_retry' || /failed to reach hook within maximum time/i.test(message)) {
+  if (code === 'hook_timeout' || code === 'hook_timeout_after_retry' ||
+      ((operation === 'recover' || operation === 'recovery_verify' || operation === 'recovery_save') &&
+       (code === 'hook_payload_invalid_content_type' || code === 'hook_payload_over_size_limit')) || /failed to reach hook within maximum time/i.test(message)) {
     return result('hook', 'Сервис авторизации временно недоступен. Попробуйте немного позже.');
   }
   if ((status !== undefined && status >= 500) || code === 'unexpected_failure') {
@@ -93,6 +126,10 @@ export function classifyAuthError(
     verify: 'Не удалось подтвердить вход. Попробуйте ещё раз или запросите новый код.',
     restore: 'Не удалось восстановить сеанс. Попробуйте войти снова.',
     logout: 'Не удалось выйти. Попробуйте ещё раз.',
+    recover: 'Не удалось подтвердить отправку ссылки.',
+    recovery_verify: 'Не удалось подтвердить ссылку.',
+    recovery_save: 'Не удалось подтвердить установку пароля.',
+    password: 'Не удалось войти. Попробуйте ещё раз.',
   };
   return result('unknown', fallback[operation]);
 }

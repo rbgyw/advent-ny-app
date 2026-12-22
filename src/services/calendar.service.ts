@@ -66,48 +66,52 @@ export const calendarService = {
       }
     }
 
-    // 1. Получаем персональные назначения
+    // Left embeds retain all assignments, even when task RLS hides future tasks.
+    // Calendar windows need only visibility and the sport review flag, not full content.
     const assignments = await readCalendarData(() => supabase
       .from("user_tasks")
-      .select("*")
+      .select("*,summary:tasks!user_tasks_task_id_fkey(id,slug,is_active,review:task_responses!task_responses_task_id_fkey(submitted_for_review:response->submitted_for_review))")
       .eq("user_id", userId)
+      .eq("summary.review.user_id", userId)
       .order("position", { ascending: true }).abortSignal(signal).retry(false), signal);
 
-    const userTasks = ((assignments ?? []) as StoredAssignment[]).map(readAssignment)
-      .sort((left, right) => left.position - right.position);
+    type SummaryRow = StoredAssignment & { summary: { id: number; slug: string; is_active: boolean; review: { submitted_for_review: unknown }[] } | null };
+    const userTasks = ((assignments ?? []) as unknown as SummaryRow[]).map(({ summary, ...row }) => ({
+      ...readAssignment(row),
+      taskAvailable: summary?.is_active === true,
+      reviewPending: summary?.slug === 'task-07' && summary.review.some(review => review.submitted_for_review === true),
+      detailsLoaded: false,
+      task: null,
+      response: null,
+    })).sort((left, right) => left.position - right.position);
 
     if (initializationFailed && (userTasks.length !== 25 ||
       userTasks.some((assignment, index) => assignment.position !== index + 1))) {
       throw new Error("Не удалось восстановить календарь. Попробуйте ещё раз.");
     }
-    if (!userTasks.length) return [];
+    return userTasks;
+  },
 
-    // 2. Получаем открытые задания
-    const taskIds = userTasks.map((item) => item.task_id);
-
-    // Task visibility still comes from RLS. These reads are independent.
-    const [tasks, responses] = await Promise.all([
-      readCalendarData(() => supabase.from("tasks").select("*").in("id", taskIds).abortSignal(signal).retry(false), signal),
-      readCalendarData(() => supabase.from("task_responses").select("*").eq("user_id", userId).abortSignal(signal).retry(false), signal),
-    ]);
-
-    // 4. Объединяем данные
-    const tasksById = new Map<number, Task>(
-      ((tasks ?? []) as Task[]).map((task) => [task.id, task]),
-    );
-
-    const responsesByTaskId = new Map<number, TaskResponse>(
-      ((responses ?? []) as TaskResponse[]).map((response) => [
-        response.task_id,
-        response,
-      ]),
-    );
-
-    return userTasks.map((assignment) => ({
-      ...assignment,
-      task: tasksById.get(assignment.task_id) ?? null,
-      response: responsesByTaskId.get(assignment.task_id) ?? null,
-    }));
+  /** Fetch content and the user's saved response only for requested assignments. */
+  async getTaskDetails(userId: string, taskIds: number[], signal: AbortSignal): Promise<CalendarTask[]> {
+    if (!taskIds.length) return [];
+    const rows = await readCalendarData(() => supabase.from("user_tasks")
+      .select("*,task:tasks!user_tasks_task_id_fkey(*,saved:task_responses!task_responses_task_id_fkey(*))")
+      .eq("user_id", userId)
+      .in("task_id", taskIds)
+      .eq("task.saved.user_id", userId)
+      .abortSignal(signal).retry(false), signal);
+    type DetailRow = StoredAssignment & { task: (Task & { saved: TaskResponse[] }) | null };
+    return ((rows ?? []) as unknown as DetailRow[]).map(({ task, ...row }) => {
+      const { saved, ...content } = task ?? { saved: [] as TaskResponse[] };
+      return {
+        ...readAssignment(row),
+        task: task ? content as Task : null,
+        taskAvailable: task?.is_active === true,
+        detailsLoaded: true,
+        response: saved[0] ?? null,
+      };
+    });
   },
 
   async getTaskProgress(userId: string, taskId: number): Promise<{ assignment: UserTask; response: TaskResponse | null }> {

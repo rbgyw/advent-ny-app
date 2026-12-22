@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { campaignDate } from "../utils/calendar";
+import { campaignDate, canOpenAssignment, isPriorityCalendarDay } from "../utils/calendar";
 import { calendarService } from "../services/calendar.service";
 import type { CalendarTask } from "../types/models";
 import { isCipherSolution } from "../utils/cipher";
@@ -21,7 +21,9 @@ import { isFortuneIndex } from "../utils/fortune";
 const CALENDAR_LOAD_TIMEOUT_MS = 45_000;
 const calendarTimeout = new Error("Календарь не успел загрузиться. Попробуйте ещё раз.");
 
-const pendingLoads = new WeakMap<object, { userId: string; controller: AbortController; promise: Promise<void> }>();
+const pendingLoads = new WeakMap<object, { userId: string; position?: number; controller: AbortController; promise: Promise<void> }>();
+
+const pendingPrefetch = new WeakMap<object, AbortController>();
 
 interface CalendarState {
   tasks: CalendarTask[];
@@ -81,12 +83,57 @@ export const useCalendarStore = defineStore("calendar", {
   actions: {
     // 1. Загрузка персонального календаря
     async loadCalendar(userId: string, force = false, restartPending = false) {
+      return this.loadData(userId, force, restartPending);
+    },
+
+    async loadTask(userId: string, position: number, force = false) {
+      this.cancelPrefetch();
+      return this.loadData(userId, force, false, position);
+    },
+
+    cancelPrefetch() {
+      pendingPrefetch.get(this)?.abort();
+      pendingPrefetch.delete(this);
+    },
+
+    async prefetchPriorityTasks(userId: string) {
+      if (this.currentUserId !== userId || this.loading || this.saving || this.error || pendingPrefetch.has(this)) return;
+      const today = campaignDate();
+      const version = this.loadVersion;
+      const ids = this.tasks.filter(item => !item.detailsLoaded && !item.task &&
+        isPriorityCalendarDay(item.position) && canOpenAssignment(item, today)).map(item => item.task_id);
+      if (!ids.length) return;
+      const controller = new AbortController();
+      pendingPrefetch.set(this, controller);
+      const deadline = setTimeout(() => controller.abort(), 15_000);
+      try {
+        const details = await calendarService.getTaskDetails(userId, ids, controller.signal);
+        if (controller.signal.aborted || version !== this.loadVersion || this.currentUserId !== userId || this.saving) return;
+        for (const detail of details) {
+          const current = this.tasks.find(item => item.id === detail.id && item.task_id === detail.task_id);
+          if (current && detail.user_id === userId) Object.assign(current, detail);
+        }
+      } catch {
+        // Optional read: never delay or mark the calendar as failed.
+      } finally {
+        clearTimeout(deadline);
+        if (pendingPrefetch.get(this) === controller) pendingPrefetch.delete(this);
+      }
+    },
+
+    async loadData(userId: string, force = false, restartPending = false, position?: number) {
       const pending = pendingLoads.get(this);
-      if (pending?.userId === userId && !restartPending) return pending.promise;
+      if (pending?.userId === userId && pending.position === position && !restartPending) return pending.promise;
       if (this.saving && this.currentUserId === userId) return;
       const date = campaignDate();
-      if (!force && this.currentUserId === userId && this.loadedDate === date &&
-        this.loadedAt > 0 && Date.now() - this.loadedAt < 30_000 && !this.error) return;
+      const summaryFresh = this.currentUserId === userId && this.loadedDate === date &&
+        this.loadedAt > 0 && Date.now() - this.loadedAt < 30_000 && !this.error;
+      const current = this.tasks.find(item => item.position === position);
+      const detailsReady = current?.detailsLoaded || Boolean(current?.task);
+      if (!force && !pending && summaryFresh && (position === undefined || (detailsReady && current?.task))) return;
+      // If the assignment was locked, refresh its calendar date before checking again.
+      const needSummary = !summaryFresh || position === undefined || Boolean(current && !canOpenAssignment(current, date));
+      this.cancelPrefetch();
       pending?.controller.abort();
       const controller = new AbortController();
       const version = ++this.loadVersion;
@@ -111,19 +158,34 @@ export const useCalendarStore = defineStore("calendar", {
           signal.throwIfAborted();
           // Release the UI even if a transport ignores cancellation. A stale
           // attempt must never overwrite data from the current one.
-          const request = calendarService.getUserCalendar(userId, {
-            initialize: this.initializedUserId !== userId, signal,
-          });
+          const request = async () => {
+            const tasks = needSummary ? await calendarService.getUserCalendar(userId, {
+              initialize: this.initializedUserId !== userId, signal,
+            }) : this.tasks;
+            signal.throwIfAborted();
+            if (position === undefined) return tasks;
+            const target = tasks.find(item => item.position === position);
+            if (!target) return tasks;
+            // RLS decides visibility even for direct task URLs. No other task is fetched.
+            const [detail] = await calendarService.getTaskDetails(userId, [target.task_id], signal);
+            signal.throwIfAborted();
+            if (!detail || detail.user_id !== userId || detail.id !== target.id) {
+              throw new Error("Не удалось загрузить задание. Попробуйте ещё раз.");
+            }
+            return tasks.map(item => item.id === detail.id ? detail : item);
+          };
           const cancelled = new Promise<never>((_, reject) => {
             rejectOnAbort = () => reject(signal.reason);
             signal.addEventListener("abort", rejectOnAbort, { once: true });
           });
-          const tasks = await Promise.race([cancelled, request]);
+          const tasks = await Promise.race([cancelled, request()]);
           if (version !== this.loadVersion || controller.signal.aborted) return;
           this.tasks = tasks;
           this.initializedUserId = userId;
-          this.loadedAt = Date.now();
-          this.loadedDate = date;
+          if (needSummary) {
+            this.loadedAt = Date.now();
+            this.loadedDate = date;
+          }
         } catch (error) {
           if (version !== this.loadVersion || (signal.aborted && signal.reason !== calendarTimeout)) return;
           controller.abort();
@@ -135,7 +197,7 @@ export const useCalendarStore = defineStore("calendar", {
           if (version === this.loadVersion) this.loading = false;
         }
       });
-      pendingLoads.set(this, { userId, controller, promise });
+      pendingLoads.set(this, { userId, position, controller, promise });
       return promise;
     },
 
@@ -510,6 +572,7 @@ export const useCalendarStore = defineStore("calendar", {
 
     // 5. Очистка состояния
     reset() {
+      this.cancelPrefetch();
       pendingLoads.get(this)?.controller.abort();
       pendingLoads.delete(this);
       ++this.loadVersion;

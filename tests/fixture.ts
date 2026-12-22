@@ -19,9 +19,13 @@ export async function mockBackend(page: Page, options: { lockedAfter?: number; g
     sessionStorage.setItem('audit-session-seeded', 'true');
     localStorage.setItem('sb-127-auth-token', JSON.stringify({ access_token: 'local-audit-token', refresh_token: 'local-refresh-token', expires_at: Math.floor(Date.now() / 1000) + 3600, expires_in: 3600, token_type: 'bearer', user }));
   }, { user });
+  const taskRow = (id: number) => ({ id, slug: options.genericTasks && [7, 9, 10, 15, 16, 17, 18, 19, 20, 22, 23, 24].includes(id) ? `custom-task-${id}` : `task-${String(id).padStart(2, '0')}`, title: `Задание ${id}`, description: `Описание задания ${id}`, is_active: true, config: {} });
+  const responseRow = (id: number) => ({ id: `response-${id}`, user_id: user.id, task_id: id, response: responses[id] });
   await page.route('http://127.0.0.1:54321/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     calls.push(path);
+    const params = new URL(request.url()).searchParams;
+    const select = params.get("select") ?? "";
     if (options.delay) await new Promise(resolve => setTimeout(resolve, options.delay));
     if (options.failSave && path.endsWith('/save_task_progress')) { await route.fulfill({ status: 503, json: { message: 'Сохранение недоступно' } }); return; }
     if (options.failCalendar && path.endsWith('/user_tasks')) {
@@ -33,15 +37,19 @@ export async function mockBackend(page: Page, options: { lockedAfter?: number; g
     else if (path.endsWith('/user_tasks')) data = Array.from({ length: 25 }, (_, i) => {
       const position = i + 1;
       const taskId = taskIdAtPosition(position);
+      const task = options.hiddenTasks?.has(taskId) ? null : taskRow(taskId);
       return {
+        ...(select.includes('summary:tasks') ? { summary: task ? { id: task.id, slug: task.slug, is_active: task.is_active,
+          review: responses[taskId] ? [{ submitted_for_review: responses[taskId].submitted_for_review }] : [] } : null } : {}),
+        ...(select.includes('task:tasks') ? { task: task ? { ...task, saved: responses[taskId] ? [responseRow(taskId)] : [] } : null } : {}),
         id: `assignment-${taskId}`, user_id: user.id, task_id: taskId, position,
         available_date: options.lockedAfter !== undefined && position > options.lockedAfter ? '2026-12-25' : (options.dateAtPosition?.(position) ?? '2026-11-01'),
         status: completed.has(taskId) ? 'completed' : responses[taskId] ? 'in_progress' : 'not_started',
         completed_at: completed.has(taskId) ? '2026-11-01T00:00:00Z' : null,
       };
     });
-    else if (path.endsWith('/tasks')) data = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, slug: options.genericTasks && [7, 9, 10, 15, 16, 17, 18, 19, 20, 22, 23, 24].includes(i + 1) ? `custom-task-${i + 1}` : `task-${String(i + 1).padStart(2, '0')}`, title: `Задание ${i + 1}`, description: `Описание задания ${i + 1}`, is_active: true, config: {} })).filter(task => !options.hiddenTasks?.has(task.id));
-    else if (path.endsWith('/task_responses')) data = Object.entries(responses).map(([id, response]) => ({ id: `response-${id}`, user_id: user.id, task_id: Number(id), response }));
+    else if (path.endsWith('/tasks')) data = Array.from({ length: 25 }, (_, i) => taskRow(i + 1)).filter(task => !options.hiddenTasks?.has(task.id));
+    else if (path.endsWith('/task_responses')) data = Object.keys(responses).map(id => responseRow(Number(id)));
     else if (path.endsWith('/save_task_progress')) {
       const body = request.postDataJSON(); responses[body.p_task_id] = body.p_response;
       if (body.p_complete) completed.add(body.p_task_id);
@@ -51,7 +59,10 @@ export async function mockBackend(page: Page, options: { lockedAfter?: number; g
     } else if (path.endsWith('/get_advent_video_state')) data = { votes: [], ranking: [], total_videos: 0, complete: completed.has(22) };
     else if (path.endsWith('/attachments') || path.endsWith('/guiding_star_results')) data = [];
     const taskFilter = new URL(request.url()).searchParams.get('task_id');
-    if (taskFilter && Array.isArray(data)) data = data.filter(item => item.task_id === Number(taskFilter.slice(3)));
+    if (taskFilter && Array.isArray(data)) {
+      const ids = taskFilter.startsWith('in.(') ? taskFilter.slice(4, -1).split(',').map(Number) : [Number(taskFilter.slice(3))];
+      data = data.filter(item => ids.includes(item.task_id));
+    }
     if (request.headers()['accept']?.includes('application/vnd.pgrst.object+json') && Array.isArray(data)) data = data[0] ?? null;
     await route.fulfill({ status: 200, json: data, headers: { 'access-control-allow-origin': '*' } });
   });

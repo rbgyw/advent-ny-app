@@ -11,7 +11,7 @@ import type { CalendarTask } from '../src/types/models';
 import TwentyFifthTaskScreen from '../src/components/TwentyFifthTaskScreen.vue';
 
 vi.mock('../src/services/calendar.service', () => ({
-  calendarService: { getUserCalendar: vi.fn(),
+  calendarService: { getUserCalendar: vi.fn(), getTaskDetails: vi.fn(),
     getTaskProgress: vi.fn(async (userId: string, taskId: number) => {
       const tasks = await calendarService.getUserCalendar(userId);
       const current = tasks.find(item => item.task_id === taskId);
@@ -313,4 +313,55 @@ it('releases a stuck calendar read at its deadline and can load again', async ()
     expect(store.tasks).toEqual([savedAssignment(2)]);
     expect(store.error).toBeNull();
   } finally { vi.useRealTimers(); }
+});
+
+it('loads only priority content in the background and cancels it on account reset', async () => {
+  const store = useCalendarStore();
+  const rows = [1, 3, 7, 23, 24, 25].map(position => assignment({
+    id: `assignment-${position}`, position, task_id: position === 3 ? 4 : position,
+    available_date: position === 25 ? '2099-12-25' : '2020-01-01',
+    task: null, response: null, taskAvailable: true, detailsLoaded: false,
+  }));
+  vi.mocked(calendarService.getUserCalendar).mockResolvedValueOnce(rows);
+  await store.loadCalendar('user-1');
+  const result = deferred<CalendarTask[]>();
+  const details = vi.mocked(calendarService.getTaskDetails);
+  details.mockReset().mockReturnValueOnce(result.promise);
+  const prefetch = store.prefetchPriorityTasks('user-1');
+  expect(store.loading).toBe(false);
+  expect(details.mock.calls[0]?.[1]).toEqual([4, 7, 23, 24]);
+  const signal = details.mock.calls[0]?.[2];
+  store.reset();
+  expect(signal?.aborted).toBe(true);
+  result.resolve([savedAssignment(7)]);
+  await prefetch;
+  expect(store.tasks).toEqual([]);
+  expect(store.error).toBeNull();
+});
+
+it('opens one non-priority assignment without reloading the calendar', async () => {
+  const store = useCalendarStore();
+  const task = assignment({ id: 'one', position: 1, task_id: 1, available_date: '2020-01-01' });
+  vi.mocked(calendarService.getUserCalendar).mockResolvedValueOnce([{ ...task, task: null, response: null, taskAvailable: true, detailsLoaded: false }]);
+  await store.loadCalendar('user-1');
+  const details = vi.mocked(calendarService.getTaskDetails);
+  details.mockReset().mockResolvedValueOnce([{ ...task, detailsLoaded: true }]);
+  await store.loadTask('user-1', 1);
+  expect(calendarService.getUserCalendar).toHaveBeenCalledTimes(1);
+  expect(details.mock.calls[0]?.[1]).toEqual([1]);
+  expect(store.tasks[0]?.task).toEqual(task.task);
+});
+
+it('does not expose a priority prefetch failure as a calendar error', async () => {
+  const store = useCalendarStore();
+  vi.mocked(calendarService.getUserCalendar).mockResolvedValueOnce([assignment({
+    position: 3, task_id: 4, task: null, response: null, available_date: '2020-01-01',
+    taskAvailable: true, detailsLoaded: false,
+  })]);
+  await store.loadCalendar('user-1');
+  vi.mocked(calendarService.getTaskDetails).mockReset().mockRejectedValueOnce(new Error('slow network'));
+  await store.prefetchPriorityTasks('user-1');
+  expect(store.error).toBeNull();
+  expect(store.loading).toBe(false);
+  expect(store.tasks[0]?.taskAvailable).toBe(true);
 });

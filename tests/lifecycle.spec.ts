@@ -15,6 +15,9 @@ test('calendar failure retries without losing navigation', async ({ page }) => {
   await expect(page.locator('.calendar-window').nth(0)).toBeEnabled();
 });
 test('film submits through the native form, closes with Escape and restores focus', async ({ page }) => {
+  // The submission deadline is December 17. Keep this interaction test
+  // inside the submission window regardless of the calendar date of the run.
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00+03:00'));
   const backend = await mockBackend(page);
   await page.goto('/task/12');
   await page.getByLabel('Название фильма').fill('Мой фильм');
@@ -28,8 +31,7 @@ test('film submits through the native form, closes with Escape and restores focu
   expect(await page.evaluate(() => document.documentElement.style.overflow)).not.toBe('hidden');
 });
 test('locked assignments never expose interactive task content', async ({ page }) => {
-  await mockBackend(page);
-  await page.route('**/rest/v1/tasks?*', route => route.fulfill({ json: [] }));
+  await mockBackend(page, { hiddenTasks: new Set([25]) });
   await page.goto('/task/25');
   await expect(page.getByText(/Задание откроется|Задание пока закрыто/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Открыть печеньку' })).toHaveCount(0);
