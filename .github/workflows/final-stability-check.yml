@@ -86,6 +86,10 @@ jobs:
         run: >-
           npm run test:e2e -- --project=chromium --workers=2 --timeout=90000 --reporter=line
           tests/memory-slider.spec.ts tests/final-advent.spec.ts --grep 'memory slider|collections keep'
+      - name: Repeat previously intermittent touch and Firefox recovery scenarios
+        run: |
+          npm run test:e2e -- --project=chromium --workers=2 --timeout=90000 --reporter=line tests/memory-slider.spec.ts --grep 'mobile touch' --repeat-each=3
+          npm run test:e2e -- --project=firefox --workers=2 --timeout=90000 --reporter=line tests/auth-password-setup.spec.ts --grep 'recovery in a new browser context' --repeat-each=5
       - name: Repeat media, progress, attachment and authentication regressions
         run: >-
           npm run test:e2e -- --project=chromium --project=firefox --project=webkit --workers=2 --timeout=90000 --reporter=line

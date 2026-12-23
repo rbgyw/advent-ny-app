@@ -41,13 +41,23 @@ async function expectPhoto(entry: Locator, memory: Memory, index: number) {
   expect(new URL((await image.getAttribute('src'))!).pathname).toBe('/collections/' + memory.photos[index]);
 }
 
-async function checkGeometry(page: Page, entry: Locator) {
+async function checkGeometry(entry: Locator) {
   const frame = entry.locator('.memory-photo-frame');
   await frame.scrollIntoViewIfNeeded();
-  const rect = (await frame.boundingBox())!;
-  const left = (await previousPhoto(entry).boundingBox())!;
-  const right = (await nextPhoto(entry).boundingBox())!;
-  const width = page.viewportSize()!.width;
+  await expect(previousPhoto(entry)).toBeVisible();
+  await expect(nextPhoto(entry)).toBeVisible();
+  // Read all geometry in one synchronous layout snapshot. Native touch
+  // scrolling can move the viewport between separate Playwright calls.
+  const { rect, left, right, width, fitsViewport } = await frame.evaluate(element => {
+    const box = (node: Element) => node.getBoundingClientRect().toJSON() as DOMRect;
+    return {
+      rect: box(element),
+      left: box(element.querySelector('.memory-photo-arrow.previous')!),
+      right: box(element.querySelector('.memory-photo-arrow.next')!),
+      width: innerWidth,
+      fitsViewport: document.documentElement.scrollWidth <= innerWidth,
+    };
+  });
   expect(left.x).toBeGreaterThanOrEqual(rect.x);
   expect(right.x + right.width).toBeLessThanOrEqual(rect.x + rect.width + 1);
   expect(left.x + left.width).toBeLessThanOrEqual(right.x);
@@ -58,7 +68,7 @@ async function checkGeometry(page: Page, entry: Locator) {
     expect(button.x + button.width).toBeLessThanOrEqual(width + 1);
     expect(Math.abs(button.y + button.height / 2 - rect.y - rect.height / 2)).toBeLessThan(2);
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(fitsViewport).toBe(true);
 }
 
 async function swipeCoordinates(page: Page, entry: Locator, direction: 'left' | 'right') {
@@ -96,7 +106,7 @@ async function verifyNewPhotos(page: Page, tap: boolean) {
   await expect(entry.locator('.memory-text')).toHaveText(memory.text);
   for (let i = 0; i < memory.photos.length; i++) {
     await expectPhoto(entry, memory, i);
-    await checkGeometry(page, entry);
+    await checkGeometry(entry);
     if (i < memory.photos.length - 1) {
       if (tap) await nextPhoto(entry).tap(); else await nextPhoto(entry).click();
     }
@@ -138,7 +148,7 @@ test('memory slider desktop: arrows, dots, mouse dragging, boundaries and separa
   await entry.getByRole('button', { name: 'Фото 3', exact: true }).click();
   await expectPhoto(entry, memory, 2);
   await expect(nextPhoto(entry)).toBeDisabled();
-  await checkGeometry(page, entry);
+  await checkGeometry(entry);
   await verifyNewPhotos(page, false);
   expect(backend.calls.filter(path => path.endsWith('/save_task_progress'))).toHaveLength(1);
 });
@@ -182,7 +192,7 @@ test.describe('mobile touch', () => {
       await expect.poll(() => page.evaluate(() => window.scrollY)).not.toBe(before.top);
       await expect(counter(entry)).toHaveText('3 / 3');
       await expect(cardCounter(page)).toHaveText(`2 из ${memories.length}`);
-      await checkGeometry(page, entry);
+      await checkGeometry(entry);
       // Allow the native vertical pan and its tap suppression to end as well.
       await page.waitForTimeout(500);
       await verifyNewPhotos(page, true);

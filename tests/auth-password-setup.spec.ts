@@ -25,7 +25,7 @@ async function setupMocks(page: Page, authenticated = false, completed = true) {
     backend.completed.add(4);
   }
   const session = { access_token: recoveredAccess, refresh_token: 'synthetic-recovered-refresh-token', expires_in: 3600, token_type: 'bearer', user: backend.user };
-  let recover = 0, verify = 0, writes = 0, requests = 0;
+  let recover = 0, verify = 0, writes = 0, requests = 0, otpRequests = 0;
   let storedPassword = 'Original8!'; // synthetic backend state only
   let used = false;
   await page.route(/\/auth\/v1\/recover(?:\?|$)/, async route => {
@@ -39,6 +39,7 @@ async function setupMocks(page: Page, authenticated = false, completed = true) {
     verify++;
     const body = route.request().postDataJSON();
     if (body.type === 'email') {
+      expect(body).toMatchObject({ email, token: '736491' });
       await route.fulfill({ json: session });
       return;
     }
@@ -59,12 +60,13 @@ async function setupMocks(page: Page, authenticated = false, completed = true) {
     await route.fulfill(body.email === email && body.password === storedPassword ? { json: session } : { status: 400, json: { error_code: 'invalid_credentials' } });
   });
   await page.route(`${base}/otp`, async route => {
+    otpRequests++;
     expect(route.request().postDataJSON()).toMatchObject({ email, create_user: false });
     await route.fulfill({ json: {} });
   });
   await page.route(`${base}/logout**`, route => route.fulfill({ status: 204 }));
   await page.route(`${base}/signup**`, route => { requests++; return route.abort(); });
-  return { backend, session, get counts() { return { recover, verify, writes, requests }; }, get password() { return storedPassword; } };
+  return { backend, session, get counts() { return { recover, verify, writes, requests }; }, get password() { return storedPassword; }, get otpRequests() { return otpRequests; } };
 }
 
 async function assertNoSecrets(page: Page, secret: string) {
@@ -74,7 +76,11 @@ async function assertNoSecrets(page: Page, secret: string) {
 async function logout(page: Page) {
   await page.locator('summary[aria-label="Открыть меню"]').click();
   await page.getByRole('button', { name: 'Выйти из аккаунта' }).click();
-  await expect(page).toHaveURL(/\/auth(?:\?|$)/);
+  // The auth watcher may navigate first to /auth?redirect=/calendar.
+  // Wait for the explicit logout navigation and storage removal before a
+  // new navigation in this context, rather than racing the logout handler.
+  await expect(page).toHaveURL('/auth');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('sb-127-auth-token'))).toBeNull();
 }
 async function loginByPassword(page: Page, password: string) {
   await page.goto('/auth/password');
@@ -154,28 +160,67 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1280, height: 900 
       await other.getByRole('button', { name: 'Перейти в календарь' }).click();
       await expect(other).toHaveURL('/calendar');
       await expect(passwordOutput(other)).toHaveCount(0);
-      await expect.poll(() => other.evaluate(() => JSON.parse(localStorage.getItem('sb-127-auth-token') || '{}').user?.id)).toBe(userId);
-      await expect(other.getByRole('heading', { name: 'Новогодний адвент' })).toBeVisible();
-      const completed = other.locator('.calendar-completed');
-      await expect.poll(() => completed.count()).toBeGreaterThan(0);
-      const prior = await completed.count();
+      const assertCalendar = async () => {
+        await expect(other).toHaveURL('/calendar');
+        await expect(other.getByRole('heading', { name: 'Новогодний адвент' })).toBeVisible({ timeout: 15_000 });
+        await expect(other.getByRole('region', { name: 'Календарь на 25 дней' })).toHaveAttribute('aria-busy', 'false');
+        await expect.poll(() => other.evaluate(() => JSON.parse(localStorage.getItem('sb-127-auth-token') || '{}').user?.id)).toBe(userId);
+        // Task 4 is the mandatory day 3; task 1 is completed but optional.
+        await expect(other.getByRole('button', { name: /^День 3\./ }).locator('.calendar-completed')).toHaveCount(1);
+        await expect(other.locator('.calendar-completed')).toHaveCount(1);
+        expect([...mocks.backend.completed].sort((a, b) => a - b)).toEqual([1, 4]);
+      };
+      await assertCalendar();
       await logout(other);
       await loginByPassword(other, password);
-      await expect(completed).toHaveCount(prior);
+      await assertCalendar();
       await other.reload();
-      await expect(completed).toHaveCount(prior);
+      await assertCalendar();
       await logout(other);
       await loginByPassword(other, password);
+      await assertCalendar();
       await logout(other);
       await other.goto('/auth');
-      await fillEmail(other);
-      await other.getByRole('button', { name: 'Войти', exact: true }).click();
+      await expect(other).toHaveURL('/auth');
+      const loginForm = other.locator('.screen-content:not([inert])').getByRole('textbox', { name: 'Корпоративная почта', exact: true });
+      await expect(loginForm).toBeVisible();
+      await loginForm.fill(email);
+      await expect(loginForm).toHaveValue(email);
+      const otpButton = other.getByRole('button', { name: 'Войти', exact: true });
+      await expect(otpButton).toBeEnabled();
+      // Require actual OTP delivery and the code form, not a click that
+      // happened while the browser was still navigating or restoring auth.
+      try {
+        const [response] = await Promise.all([
+          other.waitForResponse(response => response.url() === `${base}/otp` && response.request().method() === 'POST', { timeout: 20_000 }),
+          otpButton.click(),
+        ]);
+        expect(response.status()).toBe(200);
+        expect(mocks.otpRequests).toBe(1);
+        await expect(other.locator('#verification-digit-0')).toBeVisible({ timeout: 20_000 });
+      } catch (error) {
+        const state = await other.evaluate(() => {
+          const otp = JSON.parse(sessionStorage.getItem('advent.pending-otp') || '{}');
+          return {
+            path: location.pathname,
+            sessionPresent: Boolean(localStorage.getItem('sb-127-auth-token')),
+            pending: otp.pending ? { result: otp.pending.result, screen: otp.pending.screen } : null,
+            alert: document.querySelector('[role="alert"]')?.textContent,
+            busy: Boolean(document.querySelector('form[aria-busy="true"]')),
+          };
+        }).catch(() => null);
+        console.log('Mock OTP transition diagnostic:', { requests: mocks.otpRequests, state });
+        throw error;
+      }
       await other.locator('#verification-digit-0').fill('736491');
       await other.getByRole('button', { name: 'Подтвердить', exact: true }).click();
       await expect(other).toHaveURL('/calendar');
-      await expect(completed).toHaveCount(prior);
+      await assertCalendar();
+      expect(mocks.otpRequests).toBe(1);
+      expect(mocks.counts.verify).toBe(2);
       await logout(other);
       await loginByPassword(other, password);
+      await assertCalendar();
       expect(mocks.counts.writes).toBe(1);
       expect(mocks.counts.requests).toBe(0);
       expect(logs.join('\n')).not.toContain(password);
