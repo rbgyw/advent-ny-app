@@ -145,49 +145,68 @@ test('a memory can be submitted while optional photos load or the upload is deni
 });
 
 
-test('a failed photo upload can be retried without another reservation or file chooser', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
-  await mockBackend(page);
-  const photo = {
-    id: '00000000-0000-4000-8000-000000000033',
-    task_id: 3, file_name: 'retry.png', mime_type: 'image/png', file_size: png.length,
-    storage_path: 'audit/retry.png',
-  };
-  let reserves = 0, uploads = 0, confirms = 0;
-  let stored = false, ready = false;
-  await page.route('**/rest/v1/attachments?*', route => route.fulfill({ json: ready ? [photo] : [] }));
-  await page.route('**/rest/v1/rpc/reserve_task_attachment', route => {
-    reserves++;
-    return route.fulfill({ json: { attachment_id: photo.id, storage_path: photo.storage_path, expires_at: '2026-12-05T12:15:00Z' } });
+for (const scenario of [
+  { position: 4, taskId: 3, date: '2026-12-05' },
+  { position: 17, taskId: 17, date: '2026-12-23' },
+]) {
+  test(`a failed photo upload can be retried without another reservation or file chooser (day ${scenario.position})`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(`${scenario.date}T12:00:00Z`));
+    const backend = await mockBackend(page);
+    const photo = {
+      id: '00000000-0000-4000-8000-000000000033',
+      task_id: scenario.taskId, file_name: 'retry.png', mime_type: 'image/png', file_size: png.length,
+      storage_path: 'audit/retry.png',
+    };
+    let reserves = 0, uploads = 0, confirms = 0;
+    let stored = false, ready = false;
+    await page.route('**/rest/v1/attachments?*', route => route.fulfill({ json: ready ? [photo] : [] }));
+    await page.route('**/rest/v1/rpc/reserve_task_attachment', route => {
+      reserves++;
+      expect(route.request().postDataJSON()).toMatchObject({ p_task_id: scenario.taskId, p_file_name: photo.file_name });
+      return route.fulfill({ json: { attachment_id: photo.id, storage_path: photo.storage_path, expires_at: `${scenario.date}T12:15:00Z` } });
+    });
+    await page.route('**/rest/v1/rpc/confirm_task_attachment', route => {
+      confirms++;
+      expect(stored).toBe(true);
+      expect(route.request().postDataJSON().p_attachment_id).toBe(photo.id);
+      ready = true;
+      return route.fulfill({ json: true });
+    });
+    await page.route('**/storage/v1/object/**', route => {
+      if (route.request().method() === 'GET') return stored
+        ? route.fulfill({ body: png, contentType: 'image/png' })
+        : route.fulfill({ status: 404, json: { statusCode: '404', message: 'Object not found' } });
+      expect(new URL(route.request().url()).pathname).toContain(photo.storage_path);
+      expect(route.request().headers()['x-upsert']).toBe('false');
+      uploads++;
+      if (uploads === 1) return route.abort('failed');
+      stored = true;
+      return route.fulfill({ json: { Key: photo.storage_path } });
+    });
+    await page.goto(`/task/${scenario.position}`);
+    if (scenario.taskId === 17) await page.getByRole('button', { name: 'Сделать фото', exact: true }).click();
+    const input = page.getByRole('region', { name: 'Фотографии' }).locator('input[type=file]').first();
+    await expect(input).toBeEnabled();
+    await input.setInputFiles({ name: photo.file_name, mimeType: photo.mime_type, buffer: png });
+    const retry = page.getByRole('button', { name: 'Повторить загрузку', exact: true });
+    await expect(retry).toBeEnabled({ timeout: 20_000 });
+    expect(reserves).toBe(1);
+    expect(confirms).toBe(0);
+    await retry.click();
+    await expect(page.getByRole('img', { name: photo.file_name })).toBeVisible({ timeout: 20_000 });
+    expect(reserves).toBe(1);
+    expect(uploads).toBe(2);
+    expect(confirms).toBe(1);
+    await expect(retry).toHaveCount(0);
+    expect(backend.completed.has(scenario.taskId)).toBe(false);
+    if (scenario.taskId === 17) {
+      const save = page.waitForRequest('**/rest/v1/rpc/save_task_progress');
+      await page.getByRole('button', { name: 'Отправить', exact: true }).click();
+      expect((await save).postDataJSON()).toMatchObject({ p_task_id: 17, p_complete: true, p_response: { attachment_id: photo.id, reference_id: expect.stringMatching(/^photo-\d+$/), submitted_for_review: true } });
+      await expect(page.getByRole('heading', { name: 'Задание выполнено', exact: true })).toBeVisible();
+      expect(backend.completed.has(17)).toBe(true);
+      await page.getByRole('article').getByRole('button', { name: 'К календарю', exact: true }).click();
+      await expect(page.locator('.calendar-window').nth(16)).toHaveAccessibleName(/Выполнено/);
+    }
   });
-  await page.route('**/rest/v1/rpc/confirm_task_attachment', route => {
-    confirms++;
-    expect(stored).toBe(true);
-    expect(route.request().postDataJSON().p_attachment_id).toBe(photo.id);
-    ready = true;
-    return route.fulfill({ json: true });
-  });
-  await page.route('**/storage/v1/object/**', route => {
-    if (route.request().method() === 'GET') return stored
-      ? route.fulfill({ body: png, contentType: 'image/png' })
-      : route.fulfill({ status: 404, json: { statusCode: '404', message: 'Object not found' } });
-    uploads++;
-    if (uploads === 1) return route.abort('failed');
-    stored = true;
-    return route.fulfill({ json: { Key: photo.storage_path } });
-  });
-  await page.goto('/task/4');
-  const input = page.locator('input[type=file][multiple]');
-  await expect(input).toBeEnabled();
-  await input.setInputFiles({ name: photo.file_name, mimeType: photo.mime_type, buffer: png });
-  const retry = page.getByRole('button', { name: 'Повторить загрузку', exact: true });
-  await expect(retry).toBeEnabled({ timeout: 20_000 });
-  expect(reserves).toBe(1);
-  expect(confirms).toBe(0);
-  await retry.click();
-  await expect(page.getByRole('img', { name: photo.file_name })).toBeVisible({ timeout: 20_000 });
-  expect(reserves).toBe(1);
-  expect(uploads).toBe(2);
-  expect(confirms).toBe(1);
-  await expect(retry).toHaveCount(0);
-});
+}

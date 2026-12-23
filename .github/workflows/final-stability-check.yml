@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: final-stability-${{ github.ref }}
+  # A separate group lets the pre-fix comparison run finish for evidence.
+  group: final-stability-verified-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -55,3 +56,34 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:e2e -- --project=chromium --project=firefox --project=webkit --workers=2 --timeout=90000
+  focused-browser-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Check codec-enabled browser
+        run: |
+          node --input-type=module <<'JS'
+          import { chromium } from '@playwright/test';
+          const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
+          try {
+            const page = await browser.newPage();
+            const result = await page.evaluate(() => {
+              const video = document.createElement('video');
+              return video.canPlayType('video/mp4; codecs="avc1.640028, mp4a.40.2"');
+            });
+            console.log('Chromium', browser.version(), 'H.264/AAC support:', result);
+            if (!result) throw new Error('Configured Chromium cannot play the real MP4 fixtures');
+          } finally { await browser.close(); }
+          JS
+      - name: Repeat media, progress, attachment and authentication regressions
+        run: >-
+          npm run test:e2e -- --project=chromium --project=firefox --project=webkit --workers=2 --timeout=90000 --reporter=line
+          tests/popup-loop-video.spec.ts tests/video-leader.spec.ts tests/progress.spec.ts tests/auth-attachments.spec.ts
+          tests/auth-otp-recovery.spec.ts tests/auth-password-setup.spec.ts tests/auth-password-fallback.spec.ts

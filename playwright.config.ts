@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
@@ -18,8 +17,11 @@ export default defineConfig({
       name: 'chromium',
       use: {
         browserName: 'chromium',
+        // Use the full version-pinned Chromium installed by Playwright, not
+        // a host distribution build which may omit H.264/AAC support.
+        channel: 'chromium',
         launchOptions: {
-          executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+          executablePath: process.env.CHROMIUM_PATH || undefined,
           args: ['--no-sandbox'],
         },
       },

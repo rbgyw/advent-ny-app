@@ -34,6 +34,14 @@ Retain current Before User Created and Custom Access Token HTTP hooks. A Postgre
 
 ## Verification / release gate
 
+### CI follow-up (2026-12-23)
+
+- Run 51310255581: 303 browser tests passed, 15 failed, 4 skipped. Nine failures came from a fixed port in the recovery test; the preview uses an ephemeral AUDIT_BASE_URL. Both the redirect assertion and the independent context now use the configured baseURL.
+- The original main (`0f5d6ab`) and original PR (`979d19d`) contain identical video fixtures, catalog, playback components, calendar service, calendar store and the three failing specs. Comparison run 51325147293 checks these revisions without changing the assertions. The PR baseline reproduced six failures, including HTTP 206 with correct MP4 MIME type followed by `DEMUXER_ERROR_NO_SUPPORTED_STREAMS` from `/usr/bin/chromium` (no H.264/AAC support). Local ffprobe and preview Range checks confirmed all five real MP4s exist and are H.264/yuv420p + AAC.
+- Playwright now selects its installed full Chromium channel instead of an implicit system executable. Explicit `CHROMIUM_PATH` is still supported. No app media, vote logic, or playback assertions were changed.
+- The progress test now checks the actual lightweight `user_tasks` summary and day-9 detail read, two targeted saved-response reads, no all-task read, and cache reuse on return/reopen. The retry browser test additionally covers day 17 through successful server-mocked completion.
+- A dedicated focused run repeats these regressions and Auth/session tests in addition to the complete browser suite. The real backend and production remain outside test scope.
+
 Run npm ci; npm run typecheck; npm test; npm run build; npm run audit:build; npm run test:future-letters:postgres; node scripts/test-admin-postgres.mjs; node --test tests/admin-recovery-link.node.test.mjs; npm run test:e2e -- --project=chromium --project=firefox --project=webkit (mock/local environment only). Do not use production URLs or secrets for tests. Record actual exit codes and CI results; don't equate tests added with tests passed.
 
 In staging, exercise existing accounts with OTP, password, recovery link including uncertain save, reload, two tabs, revoked session, hook failure, HTTP 429 and temporary disconnect. Confirm ordinary users cannot issue admin recovery links. Exercise upload, replacement, cancellation, lost response, expired reservation, limit and cross-account RLS, and run cleanup dry-run. Verify task 17 completion, task 7 review, voting, saved progress, admin exports and letters. Tests with actual server RPCs are a release gate for the backend claims.
