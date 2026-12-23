@@ -41,6 +41,10 @@
               <input id="login-email" v-model="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ivan.ivanov@geropharm.com" required />
             </FormField>
             <p v-if="authStore.error" class="auth-error" role="alert">{{ authStore.error }}</p>
+            <AppButton v-if="authStore.sessionUnavailable" class="auth-enter-code" type="button"
+              :disabled="busy || authStore.restoring" @click="authStore.initialize()">
+              {{ authStore.restoring ? 'Проверяем сеанс…' : 'Попробовать восстановить сеанс' }}
+            </AppButton>
             <AppButton :loading="busy" class="auth-submit" type="submit" :disabled="remaining > 0">{{ busy ? 'Подождите...' : remaining ? `Отправить повторно через ${remaining} с` : 'Войти' }}</AppButton>
             <AppButton v-if="pending" class="auth-enter-code" type="button" @click="authStore.openOtp()">Уже получили код? Ввести код</AppButton>
           </fieldset>

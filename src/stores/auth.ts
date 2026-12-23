@@ -112,7 +112,7 @@ export const useAuthStore = defineStore('auth', {
           this.initialized = true;
           if (!this.user) {
             this.sessionUnavailable = true;
-            this.sessionError = 'Проверка сеанса заняла больше времени. Можно войти по коду из письма.';
+            this.sessionError = 'Проверка сеанса заняла больше времени. Попробуйте восстановить сеанс или войдите снова, если это необходимо.';
           }
           resolve();
         }, SESSION_RESTORE_WAIT_MS);
@@ -172,7 +172,7 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async requestEmailCode(operation: AuthMode | 'resend', input: string, details?: RegistrationDetails) {
-      if (this.operation) return false;
+      if (this.operation || this.isAuthenticated) return false;
       const email = input.trim().toLowerCase();
       const previous = this.otp.pending;
       if (operation === 'resend' && previous && email !== previous.email) return false;
@@ -234,6 +234,11 @@ export const useAuthStore = defineStore('auth', {
 
     async verifyEmailCode(email: string, token: string) {
       const rejected = { success: false, invalidCode: false };
+      // A late successful Auth event can arrive while a verification form
+      // is still mounted. Never send the already consumed code again.
+      if (this.isAuthenticated) {
+        return { success: this.user?.email?.trim().toLowerCase() === email.trim().toLowerCase(), invalidCode: false };
+      }
       if (this.operation || this.otp.verifyLimitUntil > Date.now() ||
           (this.otp.pending && this.otp.pending.email !== email)) return rejected;
       this.operation = 'verify';

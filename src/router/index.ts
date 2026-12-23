@@ -135,8 +135,19 @@ router.beforeEach(async (to) => {
 
   if (!watchingAuth) {
     watchingAuth = true
-    window.addEventListener('online', () => {
-      if (authStore.sessionUnavailable) void authStore.initialize()
+    let lastRestoreAttempt = 0
+    const retryUnavailableSession = () => {
+      // Do not race recovery links or explicit sign-in/password operations.
+      const current = router.currentRoute.value
+      if (current.meta.initializeAuth || !authStore.sessionUnavailable || authStore.operation || authStore.restoring) return
+      if (Date.now() - lastRestoreAttempt < 5000) return
+      lastRestoreAttempt = Date.now()
+      void authStore.initialize()
+    }
+    window.addEventListener('online', retryUnavailableSession)
+    window.addEventListener('focus', retryUnavailableSession)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') retryUnavailableSession()
     })
     watch(() => authStore.isAuthenticated, authenticated => {
       const current = router.currentRoute.value
