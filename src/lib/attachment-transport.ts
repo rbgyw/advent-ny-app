@@ -12,7 +12,8 @@ export function withAttachmentDeadlines(supabaseUrl: string, fetcher: typeof fet
     const path = url.pathname;
     const rest = new URL("rest/v1/", root).pathname;
     const storage = new URL("storage/v1/object/", root).pathname;
-    const isStorage = path.startsWith(storage);
+    const isStorage = path.startsWith(storage) &&
+      /^(?:(?:authenticated|public|sign)\/)?task-attachments(?:\/|$)/.test(path.slice(storage.length));
     const rpc = path.startsWith(rest + "rpc/") && ATTACHMENT_RPCS.has(path.slice((rest + "rpc/").length));
     if (url.origin !== root.origin || (!isStorage && !rpc && path !== rest + "attachments")) {
       return fetcher(input, init);

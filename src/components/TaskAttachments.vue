@@ -125,7 +125,7 @@ function describeError(error: unknown): string {
   }
 
   if (text.includes("Upload reservation expired")) {
-    return "Срок загрузки истёк. Повторите загрузку после освобождения резерва.";
+    return "Срок загрузки истёк. Отмените повтор и выберите фото заново после освобождения резерва.";
   }
 
   if (text.includes("Task is not available for modification")) {
@@ -331,7 +331,7 @@ function cancelPending() {
   // This is a local cancellation, not a deletion of an uncertain object.
   pendingAction.value = null;
   errorMessage.value = "";
-  message.value = "Повтор отменён. Незавершённый резерв освобождается сервером после истечения срока.";
+  message.value = "Повтор отменён. Незавершённый резерв может занимать место до следующей серверной очистки.";
 }
 
 async function runPending() {

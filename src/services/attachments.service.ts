@@ -36,9 +36,28 @@ export function validatePhoto(file: File): void {
 // to the authenticated owner and operation. Never persist files or tokens.
 type Attempt = {
   reservation?: Reservation;
+  uploaded?: boolean;
+  reserveUncertain?: boolean;
   promise?: Promise<string>;
 };
 const attempts = new WeakMap<File, Map<string, Attempt>>();
+
+class UncertainReservationError extends Error {
+  constructor() {
+    super("Не удалось подтвердить резервирование. Проверьте список фотографий. Если фото нет, отмените повтор и попробуйте после освобождения незавершённых резервов.");
+  }
+}
+
+async function readyExists(reservation: Reservation): Promise<boolean> {
+  const { data, error } = await supabase.from("attachments")
+    .select("id, storage_path")
+    .eq("id", reservation.attachment_id)
+    .eq("storage_path", reservation.storage_path)
+    .eq("status", "ready")
+    .maybeSingle();
+  if (error) throw error;
+  return data?.id === reservation.attachment_id && data.storage_path === reservation.storage_path;
+}
 
 async function confirmReservation(reservation: Reservation): Promise<void> {
   const { error } = await supabase.rpc("confirm_task_attachment", {
@@ -46,39 +65,46 @@ async function confirmReservation(reservation: Reservation): Promise<void> {
   }).retry(false);
   if (!error) return;
 
-  // A response can be lost after the DB transaction committed. The
-  // existing ready-row visibility/RLS is authoritative; never mark ready
-  // on the client or infer success merely from an upload HTTP response.
-  const { data, error: readError } = await supabase.from("attachments")
-    .select("id, storage_path")
-    .eq("id", reservation.attachment_id)
-    .eq("storage_path", reservation.storage_path)
-    .eq("status", "ready")
-    .maybeSingle();
-  if (!readError && data?.id === reservation.attachment_id &&
-      data.storage_path === reservation.storage_path) return;
+  // A response can be lost after the DB transaction committed.
+  // Existing ready-row visibility/RLS is authoritative.
+  if (await readyExists(reservation)) return;
   throw error;
+}
+
+async function objectMatches(reservation: Reservation, file: File): Promise<boolean> {
+  // Do not call confirm after a failed upload without independent evidence.
+  // Some Storage policies hide pending objects. A denied read is not proof
+  // of absence and must never be treated as success.
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET).download(reservation.storage_path);
+    return !error && !!data && data.size === file.size && data.type === file.type;
+  } catch { return false; }
 }
 
 async function finishUpload(attempt: Attempt, file: File, reserve: () => Promise<Reservation>): Promise<string> {
   let reservation = attempt.reservation;
   if (reservation) {
-    // First reconcile the previous result. If it was actually successful,
-    // a repeat must not consume another reservation or replace a ready file.
-    try {
+    // Reconcile before another write. A completed upload may already be
+    // ready even when the response to confirmation was lost.
+    if (await readyExists(reservation)) return reservation.attachment_id;
+    if (attempt.uploaded || await objectMatches(reservation, file)) {
+      attempt.uploaded = true;
       await confirmReservation(reservation);
       return reservation.attachment_id;
-    } catch (error) {
-      // Only a known expired reservation is discarded. Unknown failures
-      // keep the same path; storage writes never use upsert.
-      if (reservation.expires_at && Date.parse(reservation.expires_at) <= Date.now()) {
-        attempt.reservation = undefined;
-        throw new Error("Upload reservation expired");
-      }
+    }
+    if (reservation.expires_at && Date.parse(reservation.expires_at) <= Date.now()) {
+      // Do not create another reservation based only on the browser clock.
+      throw new Error("Upload reservation expired");
     }
   } else {
-    reservation = await reserve();
-    attempt.reservation = reservation;
+    if (attempt.reserveUncertain) throw new UncertainReservationError();
+    try {
+      reservation = await reserve();
+      attempt.reservation = reservation;
+    } catch (error) {
+      if (error instanceof UncertainReservationError) attempt.reserveUncertain = true;
+      throw error;
+    }
   }
 
   let uploadError: unknown;
@@ -90,16 +116,10 @@ async function finishUpload(attempt: Attempt, file: File, reserve: () => Promise
     if (error) uploadError = error;
   } catch (error) { uploadError = error; }
 
-  // Even an upload error can mean the object was committed but the client
-  // lost the response. The existing confirm RPC validates the object and
-  // reservation server-side. On uncertainty, retain the reservation.
-  try {
-    await confirmReservation(reservation);
-    return reservation.attachment_id;
-  } catch (error) {
-    if (uploadError) throw uploadError;
-    throw error;
-  }
+  if (uploadError && !await objectMatches(reservation, file)) throw uploadError;
+  attempt.uploaded = true;
+  await confirmReservation(reservation);
+  return reservation.attachment_id;
 }
 
 function runUpload(file: File, ownerId: string | undefined, scope: string,
@@ -108,7 +128,7 @@ function runUpload(file: File, ownerId: string | undefined, scope: string,
   const key = ownerId ? ownerId + ":" + scope : undefined;
   let scoped = attempts.get(file);
   if (!scoped) { scoped = new Map(); attempts.set(file, scoped); }
-  const attempt = (key ? scoped.get(key) : undefined) ?? {};
+  const attempt: Attempt = (key ? scoped.get(key) : undefined) ?? {};
   if (key) scoped.set(key, attempt);
   if (attempt.promise) return attempt.promise;
   const pending = finishUpload(attempt, file, reserve).then(id => {
@@ -119,10 +139,18 @@ function runUpload(file: File, ownerId: string | undefined, scope: string,
   return pending;
 }
 
-function readReservation(data: unknown, message: string): Reservation {
+function readReservation(data: unknown): Reservation {
   const reservation = data as Reservation | null;
-  if (!reservation?.attachment_id || !reservation.storage_path) throw new Error(message);
+  if (!reservation?.attachment_id || !reservation.storage_path) throw new UncertainReservationError();
   return reservation;
+}
+
+function checkReservationError(error: unknown, status: number): void {
+  if (!error) return;
+  // A gateway/network failure cannot distinguish a rejected reservation
+  // from a committed transaction whose response was lost.
+  if (!status || status === 408 || status >= 500) throw new UncertainReservationError();
+  throw error;
 }
 
 export const attachmentsService = {
@@ -152,27 +180,27 @@ export const attachmentsService = {
     return runUpload(file, ownerId, "task:" + taskId, async () => {
       // A reserve RPC is a mutation. Never replay it automatically on a
       // lost response; only the backend can make it fully idempotent.
-      const { data, error } = await supabase.rpc("reserve_task_attachment", {
+      const { data, error, status } = await supabase.rpc("reserve_task_attachment", {
         p_task_id: taskId,
         p_file_name: file.name,
         p_mime_type: file.type,
         p_file_size: file.size,
       }).retry(false);
-      if (error) throw error;
-      return readReservation(data, "Сервер не вернул резервацию загрузки.");
+      checkReservationError(error, status);
+      return readReservation(data);
     });
   },
 
   async replace(attachmentId: string, file: File, ownerId?: string): Promise<string> {
     return runUpload(file, ownerId, "replace:" + attachmentId, async () => {
-      const { data, error } = await supabase.rpc("reserve_attachment_replacement", {
+      const { data, error, status } = await supabase.rpc("reserve_attachment_replacement", {
         p_attachment_id: attachmentId,
         p_file_name: file.name,
         p_mime_type: file.type,
         p_file_size: file.size,
       }).retry(false);
-      if (error) throw error;
-      return readReservation(data, "Сервер не вернул резервацию замены.");
+      checkReservationError(error, status);
+      return readReservation(data);
     });
   },
 
