@@ -35,7 +35,7 @@ it('shuffles without changing the source or losing items', () => {
 });
 
 describe('published collection data', () => {
-  it('contains all 76 stories in 62 cards with their 91 local images and 57 films', async () => {
+  it('contains all 76 stories in 62 cards with their 93 local images and 57 films', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const root = 'public/collections/';
     const memories = JSON.parse(readFileSync(root + 'memories.json', 'utf8'));
@@ -43,7 +43,7 @@ describe('published collection data', () => {
     const entries = memories.flatMap((card: { entries: unknown[] }) => card.entries);
     expect(memories).toHaveLength(62);
     expect(entries).toHaveLength(76);
-    expect(entries.flatMap((entry: { photos: string[] }) => entry.photos)).toHaveLength(91);
+    expect(entries.flatMap((entry: { photos: string[] }) => entry.photos)).toHaveLength(93);
     expect(movies).toHaveLength(57);
     for (const entry of entries) {
       expect(entry).not.toHaveProperty('photoLinks');

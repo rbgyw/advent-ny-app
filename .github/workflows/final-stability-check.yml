@@ -82,6 +82,10 @@ jobs:
             if (!result) throw new Error('Configured Chromium cannot play the real MP4 fixtures');
           } finally { await browser.close(); }
           JS
+      - name: Check memory photo navigation on desktop and real touch emulation
+        run: >-
+          npm run test:e2e -- --project=chromium --workers=2 --timeout=90000 --reporter=line
+          tests/memory-slider.spec.ts tests/final-advent.spec.ts --grep 'memory slider|collections keep'
       - name: Repeat media, progress, attachment and authentication regressions
         run: >-
           npm run test:e2e -- --project=chromium --project=firefox --project=webkit --workers=2 --timeout=90000 --reporter=line
