@@ -45,6 +45,12 @@ describe('published collection data', () => {
     expect(entries).toHaveLength(76);
     expect(entries.flatMap((entry: { photos: string[] }) => entry.photos)).toHaveLength(93);
     expect(movies).toHaveLength(57);
+    expect(movies.slice(7, 11).map((movie: { title: string }) => movie.title)).toEqual([
+      'Елки 1,2,3',
+      'Карнавальная ночь',
+      'Операция «Ы» и другие приключения Шурика',
+      'Клаус',
+    ]);
     for (const entry of entries) {
       expect(entry).not.toHaveProperty('photoLinks');
       expect(entry.photos.every((path: string) => path && existsSync(root + path))).toBe(true);
