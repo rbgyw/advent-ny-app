@@ -84,7 +84,9 @@ jobs:
           git rev-parse HEAD
           for file in src/assets/cipher/gift.mp4 public/collections/videos/*.mp4; do
             echo "$file ($(stat -c%s "$file") bytes)"
-            ffprobe -v error -show_entries stream=codec_name,profile,pix_fmt,width,height,level:format=duration -of compact "$file"
+            if command -v ffprobe >/dev/null; then
+              ffprobe -v error -show_entries stream=codec_name,profile,pix_fmt,width,height,level:format=duration -of compact "$file"
+            fi
           done
           node --input-type=module <<'JS'
           import { chromium } from '@playwright/test';
