@@ -118,4 +118,10 @@ function markViewed() {
   white-space: pre-line;
 }
 .movie-actions { margin-top: 24px; }
+
+@media (min-width: 768px) {
+  .movie-collection { max-width: none; }
+  .movie-details { padding: 30px 32px 32px; }
+  .movie-image { max-width: 240px; }
+}
 </style>

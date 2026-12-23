@@ -313,6 +313,34 @@ test('collections keep all film titles and local posters without links in suppli
   await expect(page.getByRole('button',{name:'Следующая карточка'})).toBeDisabled();
 });
 
+test('collections keep the mobile poster size in the full-width desktop film card', async ({ page }) => {
+  await page.setViewportSize({ width: 440, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
+  await mockBackend(page, { realCollections: true, dateAtPosition: day => '2026-12-' + String(day).padStart(2, '0') });
+  await page.goto('/task/24');
+
+  const collection = page.locator('.movie-collection');
+  const poster = collection.locator('.movie-image');
+  await expect(poster).toBeVisible();
+  const mobilePoster = (await poster.boundingBox())!;
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const content = (await page.locator('.december-content').boundingBox())!;
+  for (const selector of ['h2', '.collection-navigation', '.collection-card']) {
+    const box = (await collection.locator(selector).boundingBox())!;
+    expect(box.x).toBeCloseTo(content.x);
+    expect(box.width).toBeCloseTo(content.width);
+  }
+  for (const selector of ['h3', '.movie-authors', '.movie-comment']) {
+    const text = (await collection.locator(selector).boundingBox())!;
+    expect(text.width).toBeGreaterThan(content.width * 0.85);
+  }
+
+  const desktopPoster = (await poster.boundingBox())!;
+  expect(Math.abs(desktopPoster.width - mobilePoster.width)).toBeLessThan(1);
+  expect(desktopPoster.x + desktopPoster.width / 2).toBeCloseTo(content.x + content.width / 2);
+});
+
 test('collections keep the original unlocking dates', async ({page}) => {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'));
   const backend = await mockBackend(page, {realCollections:true, dateAtPosition: day => '2026-12-' + String(day).padStart(2,'0')});
