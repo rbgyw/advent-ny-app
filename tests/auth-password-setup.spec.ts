@@ -2,6 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockBackend, userId } from './fixture';
 
 const base = 'http://127.0.0.1:54321/auth/v1';
+// Playwright resolves AUDIT_BASE_URL (including the ephemeral preview port).
+function auditBaseURL(): string {
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error('Playwright baseURL is required');
+  return baseURL;
+}
 const email = 'audit@geropharm.com';
 const tokenHash = 'pkce_' + 'a'.repeat(64);
 const url = '/auth/password/setup#token_hash=' + tokenHash;
@@ -26,7 +32,7 @@ async function setupMocks(page: Page, authenticated = false, completed = true) {
     recover++;
     expect(route.request().method()).toBe('POST');
     expect(route.request().postDataJSON().email).toBe(email);
-    expect(new URL(route.request().url()).searchParams.get('redirect_to')).toBe('http://127.0.0.1:4173/auth/password/setup');
+    expect(new URL(route.request().url()).searchParams.get('redirect_to')).toBe(new URL('/auth/password/setup', auditBaseURL()).href);
     await route.fulfill({ json: {} });
   });
   await page.route(`${base}/verify`, async route => {
@@ -111,7 +117,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1280, height: 900 
     await expect(page.getByRole('status')).toContainText('Если для указанной почты');
     expect(requestMocks.counts.recover).toBe(1);
 
-    const context = await browser.newContext({ viewport, baseURL: 'http://127.0.0.1:4173' });
+    const context = await browser.newContext({ viewport, baseURL: auditBaseURL() });
     try {
       const other = await context.newPage();
       const mocks = await setupMocks(other);

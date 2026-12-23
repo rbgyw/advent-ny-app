@@ -55,3 +55,74 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:e2e -- --project=chromium --project=firefox --project=webkit --workers=2 --timeout=90000
+  # Temporary comparison of the two immutable pre-fix revisions. No production access.
+  browser-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - revision: main-before-fixes
+            sha: 0f5d6abbbd90c9b708ce035b191c0adf568d3580
+          - revision: pr-before-fixes
+            sha: 979d19d54f337095c46a2c035a3693aff52d8735
+    name: Browser baseline (${{ matrix.revision }})
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Inspect committed video assets and configured browser
+        run: |
+          git rev-parse HEAD
+          for file in src/assets/cipher/gift.mp4 public/collections/videos/*.mp4; do
+            echo "$file ($(stat -c%s "$file") bytes)"
+            ffprobe -v error -show_entries stream=codec_name,profile,pix_fmt,width,height,level:format=duration -of compact "$file"
+          done
+          node --input-type=module <<'JS'
+          import { chromium } from '@playwright/test';
+          import { existsSync } from 'node:fs';
+          const executablePath = process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
+          const browser = await chromium.launch({ executablePath, args: ['--no-sandbox'] });
+          const page = await browser.newPage();
+          console.log('Browser:', browser.version(), 'executable:', executablePath || 'default Playwright');
+          console.log('Media support:', await page.evaluate(() => {
+            const el = document.createElement('video');
+            return { h264: el.canPlayType('video/mp4; codecs="avc1.640028, mp4a.40.2"'), mp4: el.canPlayType('video/mp4'), webm: el.canPlayType('video/webm; codecs="vp9"') };
+          }));
+          await browser.close();
+          JS
+      - name: Reproduce unchanged assertions with media diagnostics
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          diagnostic = r'''
+          test.beforeEach(async ({ page }) => {
+            page.on('console', message => { if (message.text().startsWith('[media-diagnostic]')) console.log(message.text()); });
+            page.on('response', response => { if (/\.mp4(?:$|\?)/.test(response.url())) console.log('[media-diagnostic] HTTP', response.status(), response.url(), response.headers()['content-type'], response.headers()['content-range']); });
+            page.on('requestfailed', request => { if (/\.mp4(?:$|\?)/.test(request.url())) console.log('[media-diagnostic] failed request', request.url(), request.failure()); });
+            await page.addInitScript(() => {
+              for (const event of ['error', 'loadedmetadata', 'playing']) document.addEventListener(event, e => {
+                const target = e.target;
+                if (target instanceof HTMLVideoElement) console.log('[media-diagnostic]', event, JSON.stringify({ src: target.currentSrc, code: target.error?.code, message: target.error?.message, readyState: target.readyState, networkState: target.networkState, currentTime: target.currentTime }));
+              }, true);
+            });
+          });
+          '''
+          for name in ['popup-loop-video', 'video-leader']:
+              path = Path(f'tests/{name}.spec.ts')
+              path.write_text(path.read_text() + '\n' + diagnostic)
+          PY
+          npm run test:e2e -- --project=chromium --workers=2 --timeout=90000 --reporter=line --trace=retain-on-failure tests/popup-loop-video.spec.ts tests/video-leader.spec.ts tests/progress.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: baseline-${{ matrix.revision }}-test-results
+          path: test-results/
