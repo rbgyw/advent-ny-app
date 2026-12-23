@@ -69,6 +69,74 @@ async function setupMocks(page: Page, authenticated = false, completed = true) {
   return { backend, session, get counts() { return { recover, verify, writes, requests }; }, get password() { return storedPassword; }, get otpRequests() { return otpRequests; } };
 }
 
+// Capture only synthetic form/transport state if a browser does not deliver a
+// submission. Never log the input value, recovery URL fragment or tokens.
+async function submitAndExpectAuthResponse(page: Page, endpoint: 'recover' | 'otp', button: ReturnType<typeof send>, count: () => number) {
+  await page.bringToFront();
+  const field = page.locator('.screen-content:not([inert])').getByRole('textbox', { name: 'Корпоративная почта', exact: true });
+  await expect(field).toBeVisible();
+  await field.fill(email);
+  await expect(field).toHaveValue(email);
+  await expect(button).toBeEnabled();
+  // Fonts can still swap after the route has mounted. Stabilize the form
+  // before performing the native pointer gesture, without bypassing it.
+  await page.evaluate(async () => { await document.fonts.ready; });
+  const events: string[] = [];
+  const report = (message: import('@playwright/test').ConsoleMessage) => {
+    if (message.text().startsWith('Mock auth form event:')) events.push(message.text());
+  };
+  page.on('console', report);
+  await page.evaluate(() => {
+    for (const kind of ['click', 'submit', 'invalid']) {
+      document.querySelector('.auth-card form')?.addEventListener(kind, event => {
+        const element = event.target as HTMLElement;
+        console.log('Mock auth form event:', kind, element.tagName, element.id, Boolean(element.closest('[inert]')));
+      }, { capture: true, once: true });
+    }
+  });
+  const requests: string[] = [];
+  const failed = (request: import('@playwright/test').Request) => {
+    if (new URL(request.url()).pathname === '/auth/v1/' + endpoint)
+      requests.push(request.method() + ' ' + request.failure()?.errorText);
+  };
+  page.on('requestfailed', failed);
+  try {
+    const [response] = await Promise.all([
+      page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.origin === new URL(base).origin && url.pathname === '/auth/v1/' + endpoint && response.request().method() === 'POST';
+      }, { timeout: 20_000 }),
+      button.click(),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(count()).toBe(1);
+    if (endpoint === 'recover') {
+      await expect(page.getByRole('status')).toContainText('Если для указанной почты', { timeout: 20_000 });
+    } else {
+      await expect(page.locator('#verification-digit-0')).toBeVisible({ timeout: 20_000 });
+    }
+  } catch (error) {
+    const state = await page.evaluate(() => {
+      const otp = JSON.parse(sessionStorage.getItem('advent.pending-otp') || '{}');
+      const form = document.querySelector<HTMLFormElement>('.auth-card form');
+      return {
+        path: location.pathname,
+        sessionPresent: Boolean(localStorage.getItem('sb-127-auth-token')),
+        pending: otp.pending ? { result: otp.pending.result, screen: otp.pending.screen } : null,
+        alert: document.querySelector('[role="alert"]')?.textContent,
+        busy: form?.getAttribute('aria-busy'),
+        valid: form?.checkValidity(),
+        inert: Boolean(form?.closest('[inert]')),
+      };
+    }).catch(() => null);
+    console.log('Mock auth transition diagnostic:', { endpoint, requests: count(), failed: requests, events, state });
+    throw error;
+  } finally {
+    page.off('console', report);
+    page.off('requestfailed', failed);
+  }
+}
+
 async function assertNoSecrets(page: Page, secret: string) {
   expect(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).not.toContain(secret);
   expect(page.url()).not.toContain(secret);
@@ -118,9 +186,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1280, height: 900 
     // Request on a separate browser context. Recovery does not depend on its cookies/storage.
     const requestMocks = await setupMocks(page);
     await page.goto('/auth/password/request');
-    await fillEmail(page);
-    await send(page).click();
-    await expect(page.getByRole('status')).toContainText('Если для указанной почты');
+    await submitAndExpectAuthResponse(page, 'recover', send(page), () => requestMocks.counts.recover);
     expect(requestMocks.counts.recover).toBe(1);
 
     const context = await browser.newContext({ viewport, baseURL: auditBaseURL() });
@@ -182,36 +248,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1280, height: 900 
       await logout(other);
       await other.goto('/auth');
       await expect(other).toHaveURL('/auth');
-      const loginForm = other.locator('.screen-content:not([inert])').getByRole('textbox', { name: 'Корпоративная почта', exact: true });
-      await expect(loginForm).toBeVisible();
-      await loginForm.fill(email);
-      await expect(loginForm).toHaveValue(email);
-      const otpButton = other.getByRole('button', { name: 'Войти', exact: true });
-      await expect(otpButton).toBeEnabled();
-      // Require actual OTP delivery and the code form, not a click that
-      // happened while the browser was still navigating or restoring auth.
-      try {
-        const [response] = await Promise.all([
-          other.waitForResponse(response => response.url() === `${base}/otp` && response.request().method() === 'POST', { timeout: 20_000 }),
-          otpButton.click(),
-        ]);
-        expect(response.status()).toBe(200);
-        expect(mocks.otpRequests).toBe(1);
-        await expect(other.locator('#verification-digit-0')).toBeVisible({ timeout: 20_000 });
-      } catch (error) {
-        const state = await other.evaluate(() => {
-          const otp = JSON.parse(sessionStorage.getItem('advent.pending-otp') || '{}');
-          return {
-            path: location.pathname,
-            sessionPresent: Boolean(localStorage.getItem('sb-127-auth-token')),
-            pending: otp.pending ? { result: otp.pending.result, screen: otp.pending.screen } : null,
-            alert: document.querySelector('[role="alert"]')?.textContent,
-            busy: Boolean(document.querySelector('form[aria-busy="true"]')),
-          };
-        }).catch(() => null);
-        console.log('Mock OTP transition diagnostic:', { requests: mocks.otpRequests, state });
-        throw error;
-      }
+      await submitAndExpectAuthResponse(other, 'otp', other.getByRole('button', { name: 'Войти', exact: true }), () => mocks.otpRequests);
       await other.locator('#verification-digit-0').fill('736491');
       await other.getByRole('button', { name: 'Подтвердить', exact: true }).click();
       await expect(other).toHaveURL('/calendar');
