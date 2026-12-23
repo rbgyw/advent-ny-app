@@ -132,7 +132,7 @@ function runUpload(file: File, ownerId: string | undefined, scope: string,
   if (key) scoped.set(key, attempt);
   if (attempt.promise) return attempt.promise;
   const pending = finishUpload(attempt, file, reserve).then(id => {
-    if (key && scoped?.get(key) === attempt) scoped.delete(key);
+    if (key && scoped && scoped.get(key) === attempt) scoped.delete(key);
     return id;
   }).finally(() => { attempt.promise = undefined; });
   attempt.promise = pending;

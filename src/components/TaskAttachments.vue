@@ -344,7 +344,7 @@ async function runPending() {
   let uploaded = 0;
   try {
     while (action.files.length) {
-      if (disposed || action.ownerId !== authStore.user?.id || action.taskId !== props.taskId) break;
+      if (disposed || props.readonly || action.ownerId !== authStore.user?.id || action.taskId !== props.taskId) break;
       const file = action.files[0]!;
       if (action.replacementId) {
         await attachmentsService.replace(action.replacementId, file, action.ownerId);
