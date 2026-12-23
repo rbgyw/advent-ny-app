@@ -14,7 +14,7 @@ const nextPhoto = (entry: Locator) => entry.getByRole('button', { name: 'Сле�
 const counter = (entry: Locator) => entry.locator('.memory-photo-count');
 const story = (page: Page, index = 0) => page.locator('.memory-story').nth(index);
 
-async function openMemories(page: Page) {
+async function openMemories(page: Page, tap = false) {
   await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
   const backend = await mockBackend(page, { realCollections: true, dateAtPosition: day => '2026-12-' + String(day).padStart(2, '0') });
   // Preserve the published order rather than randomizing the test fixture.
@@ -25,7 +25,7 @@ async function openMemories(page: Page) {
   // Every entry in the first card has one photo; none may show photo controls.
   await expect(page.locator('.memory-story')).toHaveCount(memories[0]!.entries.length);
   await expect(page.locator('.memory-photo-arrow, .memory-photo-navigation, .memory-photo-count')).toHaveCount(0);
-  await nextCard(page).click();
+  if (tap) await nextCard(page).tap(); else await nextCard(page).click();
   await expect(cardCounter(page)).toHaveText(`2 из ${memories.length}`);
   return backend;
 }
@@ -85,7 +85,9 @@ async function touchDrag(page: Page, x: number, y: number, dx: number, dy: numbe
 
 async function verifyNewPhotos(page: Page, tap: boolean) {
   // The added files belong to card 4; select it using only outer card navigation.
-  for (let card = 1; card < updatedCard; card++) await nextCard(page).click();
+  for (let card = 1; card < updatedCard; card++) {
+    if (tap) await nextCard(page).tap(); else await nextCard(page).click();
+  }
   await expect(cardCounter(page)).toHaveText(`${updatedCard + 1} из ${memories.length}`);
   const entry = story(page, updatedEntry);
   const memory = memories[updatedCard]!.entries[updatedEntry]!;
@@ -102,8 +104,13 @@ async function verifyNewPhotos(page: Page, tap: boolean) {
   }
   await expect(nextPhoto(entry)).toBeDisabled();
   await page.screenshot({ path: test.info().outputPath('updated-memory-gallery.png') });
-  await previousCard(page).click();
-  await nextCard(page).click();
+  if (tap) {
+    await previousCard(page).tap();
+    await nextCard(page).tap();
+  } else {
+    await previousCard(page).click();
+    await nextCard(page).click();
+  }
   // Switching whole cards re-mounts the gallery at its first photo.
   await expectPhoto(story(page, updatedEntry), memory, 0);
 }
@@ -141,7 +148,7 @@ test.describe('mobile touch', () => {
   for (const width of [320, 393]) {
     test(`memory slider touch at ${width}px: both swipes, taps and native vertical scrolling`, async ({ page }) => {
       await page.setViewportSize({ width, height: 852 });
-      const backend = await openMemories(page);
+      const backend = await openMemories(page, true);
       const entry = story(page);
       const memory = memories[1]!.entries[0]!;
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
@@ -153,6 +160,9 @@ test.describe('mobile touch', () => {
         await expectPhoto(entry, memory, direction === 'left' ? 1 : 0);
         await expect(cardCounter(page)).toHaveText(`2 из ${memories.length}`);
       }
+      // Chromium suppresses accidental taps briefly after a swipe. Start the
+      // next independent touch gesture after its native suppression interval.
+      await page.waitForTimeout(500);
       await nextPhoto(entry).tap();
       await expectPhoto(entry, memory, 1);
       await entry.getByRole('button', { name: 'Фото 3', exact: true }).tap();
@@ -173,6 +183,8 @@ test.describe('mobile touch', () => {
       await expect(counter(entry)).toHaveText('3 / 3');
       await expect(cardCounter(page)).toHaveText(`2 из ${memories.length}`);
       await checkGeometry(page, entry);
+      // Allow the native vertical pan and its tap suppression to end as well.
+      await page.waitForTimeout(500);
       await verifyNewPhotos(page, true);
       expect(backend.calls.filter(path => path.endsWith('/save_task_progress'))).toHaveLength(1);
     });
