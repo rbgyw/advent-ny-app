@@ -168,7 +168,10 @@ for (const width of [320,1440]) {
     const backend = await mockBackend(page);
     const long = 'Длинное воспоминание '.repeat(60);
     await page.route('**/collections/memories.json', route => route.fulfill({ json: [{title: 'Событие', entries: [{name:'Автор', role:'Должность', text:long, photoLinks:['https://example.test/photo']}] }] }));
-    await page.route('**/collections/movies.json', route => route.fulfill({ json: [{title:'Первый фильм', comment:long, sourceUrl:'https://example.test/poster'}, {title:'Второй фильм'}] }));
+    await page.route('**/collections/movies.json', route => route.fulfill({ json: [
+      { title: 'Первый фильм', author: 'Анна, Инженер, Москва\nИван, Аналитик', comment: long, sourceUrl: 'https://example.test/poster' },
+      { title: 'Второй фильм', author: 'Праздничная классика' },
+    ] }));
     await page.goto('/task/23');
     await expect(page.locator('.memory-story')).toContainText(long.trim());
     const expand = page.getByRole('button', {name:'Читать полностью ↓'});
@@ -182,11 +185,15 @@ for (const width of [320,1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.goto('/task/24');
     await expect(page.locator('.movie-details h3')).toHaveText('Первый фильм');
+    await expect(page.locator('.movie-author strong')).toHaveText(['Анна', 'Иван']);
+    await expect(page.locator('.movie-author span')).toHaveText(['Инженер, Москва', 'Аналитик']);
     await expect(page.locator('.movie-comment')).toContainText(long.trim());
     await expect(page.locator('.movie-details a, .movie-details img')).toHaveCount(0);
     await expect(page.locator('.movie-year')).toHaveCount(0);
     await page.getByRole('button', {name:'Следующая карточка'}).click();
     await expect(page.locator('.movie-details h3')).toHaveText('Второй фильм');
+    await expect(page.locator('.movie-author strong')).toHaveText('Праздничная классика');
+    await expect(page.locator('.movie-author span')).toHaveCount(0);
     await expect.poll(() => backend.completed.has(24)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -295,9 +302,12 @@ test('collections keep all film titles and local posters without links in suppli
   for (const [index, movie] of movies.entries()) {
     await expect(page.locator('.movie-details h3')).toHaveText(movie.title);
     await expect(page.locator('.movie-details a')).toHaveCount(0);
-    const poster = page.locator('.movie-image');
+    const poster = page.locator('.movie-image:first-child');
     await poster.scrollIntoViewIfNeeded();
     await expect.poll(() => poster.evaluate((img:HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    expect(await poster.evaluate((img: HTMLImageElement) => new URL(img.currentSrc).pathname)).toBe('/collections/' + movie.imageUrl);
+    const { width, height } = (await poster.boundingBox())!;
+    expect(width / height).toBeCloseTo(0.75, 2);
     if (index < movies.length-1) await page.getByRole('button',{name:'Следующая карточка'}).click();
   }
   await expect(page.getByRole('button',{name:'Следующая карточка'})).toBeDisabled();
