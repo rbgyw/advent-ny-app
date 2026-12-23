@@ -186,6 +186,23 @@ describe('OTP state and single-flight requests', () => {
 });
 
 describe('session restoration', () => {
+  it('does not classify a truncated gateway denial or hook timeout as a revoked session', () => {
+    expect(classifyAuthError(new Error('interrupted body'), 'restore', { status: 401, failure: 'network' }).category).toBe('network');
+    expect(classifyAuthError({ code: 'hook_timeout', status: 403 }, 'restore').category).toBe('hook');
+    expect(classifyAuthError({ status: 500 }, 'restore').category).toBe('server');
+    expect(classifyAuthError({ code: 'session_not_found', status: 403 }, 'restore').category).toBe('invalid_session');
+  });
+
+  it('does not reuse a verified OTP or send another code while authenticated', async () => {
+    vi.mocked(authService.verifyEmailCode).mockResolvedValue({ data: { user, session }, error: null });
+    const store = useAuthStore();
+    expect((await store.verifyEmailCode(email, code)).success).toBe(true);
+    expect((await store.verifyEmailCode(email, code)).success).toBe(true);
+    expect(await store.requestEmailCode('login', email)).toBe(false);
+    expect(authService.verifyEmailCode).toHaveBeenCalledTimes(1);
+    expect(authService.login).not.toHaveBeenCalled();
+  });
+
   it('does not let an old getUser response replace a newer verified Auth event', async () => {
     const inflight = deferred<Awaited<ReturnType<typeof authService.getCurrentUser>>>();
     vi.mocked(authService.getCurrentUser).mockReturnValue(inflight.promise);

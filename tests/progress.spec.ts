@@ -2,6 +2,19 @@ import { test, expect } from '@playwright/test';
 import { mockBackend } from './fixture';
 test('draft and completion preserve progress and reuse the calendar on return', async ({ page }) => {
   const backend = await mockBackend(page, { genericTasks: true });
+  const summaryReads: string[] = [];
+  const detailReads: string[] = [];
+  const responseReads: string[] = [];
+  // The return happens inside the calendar's 30-second freshness window.
+  await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+03:00'));
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/rest/v1/task_responses')) responseReads.push(url.searchParams.get('task_id') ?? '');
+    if (!url.pathname.endsWith('/rest/v1/user_tasks')) return;
+    const select = url.searchParams.get('select') ?? '';
+    if (select.includes('summary:tasks')) summaryReads.push(select);
+    if (select.includes('task:tasks')) detailReads.push(url.searchParams.get('task_id') ?? '');
+  });
   await page.goto('/calendar'); await expect(page.locator('.calendar-window').nth(8)).toBeEnabled();
   const canvas = await page.locator('.calendar-canvas').elementHandle();
   await expect(page.locator('.calendar-window').nth(8)).toBeVisible();
@@ -30,9 +43,21 @@ test('draft and completion preserve progress and reuse the calendar on return', 
   expect(await canvas!.evaluate(element => element === document.querySelector('.calendar-canvas'))).toBe(true);
   expect(await page.locator('#return-loading-check').getAttribute('data-loader-mounted')).toBeNull();
   expect(backend.calls.filter(path => path.endsWith('/prepare_advent_calendar'))).toHaveLength(1);
-  expect(backend.calls.filter(path => path.endsWith('/tasks'))).toHaveLength(1);
+  // Calendar summaries now use a lightweight user_tasks embed. Opening day 9
+  // fetches only its content; returning and reopening must reuse both caches.
+  expect(summaryReads).toHaveLength(1);
+  expect(detailReads.filter(filter => filter === 'in.(9)')).toHaveLength(1);
+  expect(detailReads.every(filter => /^in\.\(\d+(?:,\d+)*\)$/.test(filter))).toBe(true);
+  expect(detailReads.filter(filter => filter !== 'in.(9)').every(filter => !filter.slice(4, -1).split(',').includes('9'))).toBe(true);
+  expect(backend.calls).not.toContain('/rest/v1/tasks');
+  // Two reads after the two saves are intentional, but never a bulk response read.
+  expect(responseReads).toEqual(['eq.9', 'eq.9']);
   await page.locator('.calendar-window').nth(8).click();
   await expect(page.locator('textarea')).toHaveValue('Мой ответ');
+  expect(summaryReads).toHaveLength(1);
+  expect(detailReads.filter(filter => filter === 'in.(9)')).toHaveLength(1);
+  expect(responseReads).toEqual(['eq.9', 'eq.9']);
+  expect(backend.calls.filter(path => path.endsWith('/prepare_advent_calendar'))).toHaveLength(1);
 });
 test('fortune opens animates saves and reopens the same prediction without another write', async ({ page }) => {
   const backend = await mockBackend(page);

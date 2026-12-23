@@ -71,6 +71,23 @@ export function classifyAuthError(
     }
     return result('unknown', 'Не удалось войти. Попробуйте ещё раз.');
   }
+  // A truncated response or a confirmed hook/server failure is not proof
+  // that the user's session was revoked. Do not let a gateway 401/403
+  // override the transport observation during restoration.
+  if (operation === 'restore') {
+    if (code === 'hook_timeout' || code === 'hook_timeout_after_retry' ||
+        /failed to reach hook within maximum time/i.test(message)) {
+      return result('hook', 'Сервис авторизации временно недоступен. Попробуйте немного позже.');
+    }
+    if (response.failure) {
+      const category = response.failure === 'timeout' ? 'timeout' :
+        response.failure === 'cancelled' ? 'cancelled' : 'network';
+      return result(category, 'Не удалось проверить сеанс. Проверьте подключение к интернету и попробуйте снова.');
+    }
+    if ((status !== undefined && status >= 500) || code === 'unexpected_failure') {
+      return result('server', 'Сервис авторизации временно недоступен. Попробуйте позже.');
+    }
+  }
   if (value.name === 'AuthSessionMissingError') return result('no_session', null);
   if (['refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired', 'bad_jwt', 'user_not_found'].some(item => item === code) ||
       (operation === 'restore' && (status === 401 || status === 403))) {

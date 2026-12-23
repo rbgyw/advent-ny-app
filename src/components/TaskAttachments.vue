@@ -17,6 +17,12 @@
     <LoadingState v-if="busy" compact :label="busyLabel" />
     <p v-if="message" class="photo-message" role="status">{{ message }}</p>
     <p v-if="errorMessage" class="photo-error" role="alert">{{ errorMessage }}</p>
+    <div v-if="pendingAction && !readonly && !busy" class="photo-actions">
+      <AppButton class="photo-action task-action" variant="outline" type="button"
+        :disabled="disabled || !listLoaded" @click="runPending">Повторить загрузку</AppButton>
+      <AppButton class="photo-action task-action" variant="outline" type="button"
+        @click="cancelPending">Отменить повтор</AppButton>
+    </div>
     <AppButton v-if="reloadNeeded && !busy" class="photo-action task-action" variant="outline" type="button" @click="reload">
       Обновить фотографии
     </AppButton>
@@ -42,7 +48,8 @@
 import AppButton from './ui/AppButton.vue';
 import LoadingState from './ui/LoadingState.vue';
 import { useScreenReadiness } from '../composables/useScreenReadiness';
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
+import { useAuthStore } from "../stores/auth";
 import {
   attachmentsService,
   MAX_ATTACHMENTS,
@@ -78,7 +85,10 @@ const busy = ref(false);
 const listLoaded = ref(false);
 const busyLabel = ref('');
 const reloadNeeded = computed(() => !listLoaded.value || photos.value.some(photo => !photo.url));
-const controlsDisabled = computed(() => busy.value || props.disabled || !listLoaded.value);
+const authStore = useAuthStore();
+type PendingAction = { ownerId: string; taskId: number; files: File[]; replacementId?: string };
+const pendingAction = shallowRef<PendingAction | null>(null);
+const controlsDisabled = computed(() => busy.value || props.disabled || !listLoaded.value || Boolean(pendingAction.value));
 const errorMessage = ref("");
 const message = ref("");
 
@@ -115,7 +125,7 @@ function describeError(error: unknown): string {
   }
 
   if (text.includes("Upload reservation expired")) {
-    return "Срок загрузки истёк. Выберите фотографию ещё раз.";
+    return "Срок загрузки истёк. Отмените повтор и выберите фото заново после освобождения резерва.";
   }
 
   if (text.includes("Task is not available for modification")) {
@@ -136,6 +146,10 @@ function describeError(error: unknown): string {
 
   if (text.includes("Attachment not found")) {
     return "Фотография не найдена или недоступна. Обновите список.";
+  }
+
+  if (/failed to fetch|load failed|network|abort|timeout|timed out|connection|fetcherror/i.test(text)) {
+    return "Не удалось подтвердить загрузку. Проверьте подключение к интернету и повторите попытку.";
   }
 
   return text || "Не удалось выполнить операцию с фотографиями.";
@@ -196,7 +210,7 @@ async function replacePhoto(event: Event) {
   if (
     !attachmentId ||
     !file ||
-    busy.value ||
+    controlsDisabled.value ||
     props.readonly ||
     props.disabled ||
     !listLoaded.value
@@ -214,27 +228,14 @@ async function replacePhoto(event: Event) {
     return;
   }
 
-  setBusy(true, "Заменяем фотографию…");
-
-  try {
-    await attachmentsService.replace(attachmentId, file);
-
-    if (!disposed) {
-      message.value = "Фотография заменена.";
-    }
-  } catch (error) {
-    if (!disposed) {
-      errorMessage.value = describeError(error);
-    }
-  } finally {
-    if (!disposed) {
-      await refreshAfterChange();
-    }
-  }
+  const ownerId = authStore.user?.id;
+  if (!ownerId) return;
+  pendingAction.value = { ownerId, taskId: props.taskId, files: [file], replacementId: attachmentId };
+  await runPending();
 }
 
 async function deletePhoto(attachmentId: string) {
-  if (busy.value || props.readonly || props.disabled) return;
+  if (controlsDisabled.value || props.readonly) return;
 
   errorMessage.value = "";
   message.value = "";
@@ -294,7 +295,7 @@ async function uploadSelected(event: Event) {
 
   if (
     !files.length ||
-    busy.value ||
+    controlsDisabled.value ||
     props.readonly ||
     props.disabled ||
     !listLoaded.value
@@ -319,30 +320,58 @@ async function uploadSelected(event: Event) {
     return;
   }
 
-  setBusy(true, "Загружаем фотографии…");
+  const ownerId = authStore.user?.id;
+  if (!ownerId) return;
+  pendingAction.value = { ownerId, taskId: props.taskId, files };
+  await runPending();
+}
+
+function cancelPending() {
+  if (busy.value) return;
+  // This is a local cancellation, not a deletion of an uncertain object.
+  pendingAction.value = null;
+  errorMessage.value = "";
+  message.value = "Повтор отменён. Незавершённый резерв может занимать место до следующей серверной очистки.";
+}
+
+async function runPending() {
+  const action = pendingAction.value;
+  if (!action || busy.value || props.readonly || props.disabled || !listLoaded.value ||
+      action.ownerId !== authStore.user?.id || action.taskId !== props.taskId) return;
+  errorMessage.value = "";
+  message.value = "";
+  setBusy(true, action.replacementId ? "Заменяем фотографию…" : "Загружаем фотографии…");
   let uploaded = 0;
-
   try {
-    for (const file of files) {
-      if (disposed) break;
-
-      await attachmentsService.upload(props.taskId, file);
+    while (action.files.length) {
+      if (disposed || props.readonly || action.ownerId !== authStore.user?.id || action.taskId !== props.taskId) break;
+      const file = action.files[0]!;
+      if (action.replacementId) {
+        await attachmentsService.replace(action.replacementId, file, action.ownerId);
+      } else {
+        await attachmentsService.upload(action.taskId, file, action.ownerId);
+      }
+      action.files.shift();
       uploaded++;
     }
+    if (!action.files.length && pendingAction.value === action) pendingAction.value = null;
   } catch (error) {
-    if (!disposed) errorMessage.value = describeError(error);
+    if (!disposed && pendingAction.value === action) errorMessage.value = describeError(error);
   } finally {
-    if (!disposed) {
-      if (uploaded > 0) {
-        message.value = uploaded === 1 ? 'Фотография прикреплена.' : `Прикреплено фотографий: ${uploaded}.`;
-      }
-
-      // Показываем и успешно загруженные файлы,
-      // если следующая фотография завершилась ошибкой.
+    if (!disposed && action.ownerId === authStore.user?.id && action.taskId === props.taskId) {
+      if (uploaded > 0) message.value = action.replacementId ? "Фотография заменена." :
+        uploaded === 1 ? "Фотография прикреплена." : `Прикреплено фотографий: ${uploaded}.`;
       await refreshAfterChange();
+    } else {
+      setBusy(false);
     }
   }
 }
+
+watch(() => [authStore.user?.id, props.taskId, props.readonly] as const, ([ownerId, taskId, readonly]) => {
+  const action = pendingAction.value;
+  if (action && (action.ownerId !== ownerId || action.taskId !== taskId || readonly)) pendingAction.value = null;
+});
 
 onMounted(() => {
   const load = reload();
@@ -351,6 +380,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  pendingAction.value = null;
   releasePhotos();
 });
 </script>
